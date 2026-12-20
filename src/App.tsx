@@ -191,7 +191,7 @@ export default function App() {
   return (
     <div className="app-shell" onDragEnter={(event) => { event.preventDefault(); dragDepth.current += 1; setDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { event.preventDefault(); dragDepth.current -= 1; if (dragDepth.current <= 0) setDragActive(false); }} onDrop={onDrop}>
       <header className="topbar">
-        <button className="brand" onClick={() => { setReport(null); setApplied([]); setDiff(""); clearAi(); window.scrollTo(0, 0); }} aria-label="LaunchCheck home">
+        <button className="brand" onClick={() => { setReport(null); setApplied([]); setDiff(""); clearAi(); window.scrollTo(0, 0); }}>
           <span className="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 17.5 12.2 22.5 25 8.5" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 6.5h10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity=".45" /></svg></span>
           <span className="brand-name">LaunchCheck</span><span className="brand-edition">PREFLIGHT</span>
         </button>

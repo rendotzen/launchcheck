@@ -108,9 +108,12 @@ The repository includes [`render.yaml`](render.yaml). Create a Blueprint from th
 ## Verify
 
 ```bash
-npm test        # scanner, fixer, rerun, security, and model-policy tests
-npm run build   # frontend typecheck, Vite build, and server compile
+npm run test:full # build, 15 unit/API tests, 2 browser flows, and axe accessibility scans
+npm test         # scanner, fixer, rerun, security, API, and model-policy tests
+npm run test:e2e # desktop and mobile browser flows
+npm run build    # frontend typecheck, Vite build, and server compile
 curl http://127.0.0.1:8791/api/health
+npm run record:demo # optional silent screen recording for rehearsal
 ```
 
 ## Honest limits

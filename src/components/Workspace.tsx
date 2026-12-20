@@ -76,8 +76,8 @@ export default function Workspace(props: Props) {
       </div>
 
       <div className="workspace-grid">
-        <aside className="bundle-panel card">
-          <div className="bundle-head"><div><div className="micro-label">PROJECT BUNDLE</div><h3>Files inspected</h3></div><span className="count-pill">{files ? Object.keys(files).length : report.files.length}</span></div>
+        <aside className="bundle-panel card" aria-label="Project files">
+          <div className="bundle-head"><div><div className="micro-label">PROJECT BUNDLE</div><h2>Files inspected</h2></div><span className="count-pill">{files ? Object.keys(files).length : report.files.length}</span></div>
           <div className="bundle-files">
             {fileEntries.map(([name, content]) => (
               <div className={`bundle-file ${changedFiles.has(name) ? "is-changed" : ""}`} key={name}>
@@ -94,7 +94,7 @@ export default function Workspace(props: Props) {
           <div className="bundle-foot"><ShieldCheck size={15} /><span>Bundles are scanned in memory and never stored.</span></div>
         </aside>
 
-        <main className="report-column">
+        <div className="report-column">
           <section className={`verdict-card verdict-${report.verdict}`}>
             <div className="verdict-top">
               <div className="score-ring" style={{ "--score": report.score } as React.CSSProperties}>
@@ -162,7 +162,7 @@ export default function Workspace(props: Props) {
               </div>
             )}
           </section>
-        </main>
+        </div>
 
         <AdvisorPanel models={props.models} selectedModel={props.selectedModel} onSelectModel={props.onSelectModel} onGenerate={props.onGenerateBrief} loading={props.briefLoading} brief={props.brief} error={props.briefError} report={report} aiConfigured={props.aiConfigured} />
       </div>

@@ -101,8 +101,9 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return;
   }
   const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-  if (status >= 500 && !err.code?.startsWith("MODEL_")) console.error(error);
-  res.status(status).json({ error: status >= 500 && !err.code?.startsWith("MODEL_") ? "Unexpected server error." : err.message, code: err.code ?? "SERVER_ERROR" });
+  const expectedClientError = err.code === "AI_NOT_CONFIGURED" || Boolean(err.code?.startsWith("MODEL_"));
+  if (status >= 500 && !expectedClientError) console.error(error);
+  res.status(status).json({ error: status >= 500 && !expectedClientError ? "Unexpected server error." : err.message, code: err.code ?? "SERVER_ERROR" });
 });
 
 const port = Number(process.env.PORT) || 8787;

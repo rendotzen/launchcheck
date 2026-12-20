@@ -9,7 +9,11 @@
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.server.json",
     "start": "node dist-server/index.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node tests/e2e/launchcheck.e2e.mjs",
+    "test:unit": "vitest run",
+    "test:full": "npm run build && vitest run && npm run test:e2e",
+    "record:demo": "node scripts/record-demo.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -32,7 +36,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

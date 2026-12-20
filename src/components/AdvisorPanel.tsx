@@ -36,9 +36,9 @@ export default function AdvisorPanel({ models, selectedModel, onSelectModel, onG
   const displayed = brief ?? (error || aiConfigured === false ? localBrief(report) : null);
   const selected = models.find((m) => m.id === selectedModel);
   return (
-    <aside className="advisor-panel card">
+    <aside className="advisor-panel card" aria-label="AI launch brief">
       <div className="advisor-heading">
-        <div className="advisor-title-row"><span className="advisor-icon"><Sparkles size={18} /></span><div><div className="micro-label">AI LAUNCH BRIEF</div><h3>What should we fix first?</h3></div></div>
+        <div className="advisor-title-row"><span className="advisor-icon"><Sparkles size={18} /></span><div><div className="micro-label">AI LAUNCH BRIEF</div><h2>What should we fix first?</h2></div></div>
         <span className="grounded-pill"><CheckCircle2 size={13} /> Grounded</span>
       </div>
       <p className="advisor-intro">Turns the deterministic report into a short launch memo. It explains the verdict and cannot change it.</p>
@@ -70,7 +70,7 @@ export default function AdvisorPanel({ models, selectedModel, onSelectModel, onG
             <div className="fallback-notice"><LockKeyhole size={14} /><span>{aiConfigured === false ? "AI key is not configured on this server. Showing the local rules brief." : "The model request failed. Showing the local rules brief."}</span></div>
           )}
           <div className="brief-model-tag"><span>{displayed.model.vendor}</span><span>{displayed.model.label}</span></div>
-          <h4>{displayed.headline}</h4>
+          <h3>{displayed.headline}</h3>
           <p className="brief-summary">{displayed.summary}</p>
           <div className="brief-priorities">
             {displayed.priorities.map((item, index) => (
