@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-server/
+coverage/
+.vite/
+*.log
+.DS_Store
+.env
+.env.local
+.env.*.local
+!.env.example
+!examples/tasklight/.env.production
+!examples/tasklight/.env.example
