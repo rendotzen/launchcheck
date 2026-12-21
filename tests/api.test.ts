@@ -13,6 +13,7 @@ let localProjectDir = "";
 
 beforeAll(async () => {
   vi.stubEnv("FIREWORKS_API_KEY", "");
+  vi.stubEnv("NEXUS_API_KEY", "");
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("NEXUS_BIN", "/definitely/not/a/nexus-binary");
   vi.stubEnv("LAUNCHCHECK_ALLOW_LOCAL_IMPORT", "1");
@@ -101,14 +102,14 @@ describe("LaunchCheck API", () => {
     expect(traversal.status).toBe(400);
     const binary = await post("/api/scan", { files: { "file.txt": "a\0b" } });
     expect(binary.status).toBe(400);
-    const oversizedFile = await post("/api/scan", { files: { "large.js": "x".repeat(320_001) } });
+    const oversizedFile = await post("/api/scan", { files: { "large.js": "x".repeat(512_001) } });
     expect(oversizedFile.status).toBe(400);
-    const oversizedBundle = await post("/api/scan", { files: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`f${i}.js`, "x".repeat(250_000)])) });
+    const oversizedBundle = await post("/api/scan", { files: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`f${i}.js`, "x".repeat(500_000)])) });
     expect(oversizedBundle.status).toBe(400);
   });
 
-  it("rejects more than 120 files", async () => {
-    const files = Object.fromEntries(Array.from({ length: 121 }, (_, i) => [`file-${i}.js`, "export {};"]));
+  it("rejects more than 240 files", async () => {
+    const files = Object.fromEntries(Array.from({ length: 241 }, (_, i) => [`file-${i}.js`, "export {};"]));
     const result = await post("/api/scan", { files });
     expect(result.status).toBe(400);
   });

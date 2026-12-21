@@ -46,11 +46,11 @@ The rules require your own voice. AI-generated voiceover makes the entry ineligi
 
 ### 0:00–0:25 — Problem and user
 
-“AI coding agents can build an app that works on a laptop, then fail the moment someone deploys it. Indie developers and students hit missing start scripts, hard-coded ports, localhost API URLs, and static folders that never made it into production. Spec Screen is the pre-deployment doctor for that last mile.”
+“When teams or indie developers change a codebase with AI agents, specs, docs, and implementation drift apart fast. People lose track of what was brainstormed, what was approved, what actually changed, and what is still unverified. Spec Screen is an OpenSpec command center that puts every change on one clear screen.”
 
 ### 0:25–0:50 — What we built
 
-“Spec Screen scans a React, Vite, and Express project for Render. It returns evidence-backed findings, applies deterministic fixes, and reruns the checks to prove the verdict changed. The frontend is React and TypeScript; the server is Express. Kimi K3.1 Pro and DeepSeek V4.1 Flash only explain the report. They never decide pass or fail.”
+“Spec Screen embeds the real Fission-AI OpenSpec 2.4.1 engine and maps a live codebase into an architecture diagram, a status circle matrix, and a six-stage board: **Brainstorm → Proposals → Execute → Verify → Drift → Archived**. Frontend is React and TypeScript; backend is Express. Deterministic rules compute findings, drift, and safe repairs, while Kimi K3.1 Pro and DeepSeek V4.1 Flash only explain the report — they never decide pass or fail.”
 
 ### 0:50–1:20 — Nexus and model choice
 
@@ -61,7 +61,7 @@ Show the Nexus dashboard or terminal.
 ### 1:20–2:35 — Live product demo
 
 1. Open https://launchcheck-wqvm.onrender.com and click **Try app**. The Tasklight demo opens on the Overview: circle matrix, Mermaid architecture diagram, and live status circles.
-2. Open **Workflow**. Point out the full OpenSpec board: **Brainstorm → Propose → Execute → Verify → Drift → Archived**. Open **Settings** briefly to show the OpenSpec 2.4.1 panel with the real stage aliases and lifecycle hooks, or show the engine card inside the run drawer.
+2. Open **Workflow**. Point out the full OpenSpec board: **Brainstorm → Proposals → Execute → Verify → Drift → Archived**. Open **Settings** briefly to show the OpenSpec 2.4.1 panel with the real stage aliases and lifecycle hooks, or show the engine card inside the run drawer.
 3. Click **Start brainstorm**. Answer the interview (Fix blockers and warnings, All findings, check and fix deterministic drift, apply safe fixes automatically, skip notes). Show the notes Propose will use.
 4. Click **Create proposal**. Show the scope, acceptance criteria, tasks, files, fingerprint, and the OpenSpec engine card showing the real change id, `explore → Brainstorm`, `apply → Execute`, strict validation, and generated artifacts. Click **Approve proposal**.
 5. Click **Execute approved proposal**. The run card moves to **Verify**: static and OpenSpec verification passed, 5 safe fixes applied, 1 documentation update, static score 100/100, 0 findings remaining, `verification.json` written with the current bundle id, with build/tests/runtime/browser marked **Not run**.
@@ -80,7 +80,7 @@ Say this in your own language:
 
 ### 3:50–4:00 — Close
 
-“Spec Screen turns a hopeful handoff into an evidence-backed launch gate. The code and live demo are linked below.”
+“Spec Screen keeps every change on one clear screen — from brainstorm and proposal through verified archive. The code and live demo are linked below.”
 
 ## Verification already completed
 

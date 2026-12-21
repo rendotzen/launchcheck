@@ -34,6 +34,56 @@ describe("project intake", () => {
     expect(result.repos[1]).toMatchObject({ fullName: "acme/other", fork: true, description: "" });
   });
 
+  it("imports any polyglot app, including extensionless and non-Node sources", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "launchcheck-polyglot-"));
+    directories.push(directory);
+    await mkdir(path.join(directory, "src"), { recursive: true });
+    await mkdir(path.join(directory, "__pycache__"), { recursive: true });
+    await mkdir(path.join(directory, "build"), { recursive: true });
+    await mkdir(path.join(directory, ".venv", "lib"), { recursive: true });
+    await writeFile(path.join(directory, "app.py"), "from flask import Flask\n");
+    await writeFile(path.join(directory, "requirements.txt"), "flask==3.0.0\n");
+    await writeFile(path.join(directory, "Dockerfile"), "FROM python:3.12-slim\n");
+    await writeFile(path.join(directory, "Makefile"), "run:\n\tpython app.py\n");
+    await writeFile(path.join(directory, "LICENSE"), "MIT\n");
+    await writeFile(path.join(directory, "go.mod"), "module example.com/x\n");
+    await writeFile(path.join(directory, "src", "main.rs"), "fn main() {}\n");
+    await writeFile(path.join(directory, ".env.sample"), "APP_NAME=\n");
+    await writeFile(path.join(directory, "package-lock.json"), "{\"lockfileVersion\": 3}\n");
+    await writeFile(path.join(directory, "__pycache__", "app.cpython-312.pyc.txt"), "cache\n");
+    await writeFile(path.join(directory, "build", "output.js"), "compiled\n");
+    await writeFile(path.join(directory, ".venv", "lib", "dep.py"), "dependency\n");
+
+    const imported = await importLocalProject(directory);
+    expect(Object.keys(imported.files).sort()).toEqual([
+      ".env.sample", "Dockerfile", "LICENSE", "Makefile", "app.py", "go.mod", "requirements.txt", "src/main.rs",
+    ]);
+    expect(imported.files["package-lock.json"]).toBeUndefined();
+    expect(imported.files[".venv/lib/dep.py"]).toBeUndefined();
+    expect(imported.files["build/output.js"]).toBeUndefined();
+
+    const status = await fingerprintLocalProject(directory);
+    expect(status.fileCount).toBe(8);
+    expect(status.fingerprint).toBe(imported.fingerprint);
+  });
+
+  it("skips oversized and binary files instead of rejecting the whole import", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "launchcheck-tolerant-"));
+    directories.push(directory);
+    await writeFile(path.join(directory, "package.json"), JSON.stringify({ name: "tolerant", scripts: { start: "node server.js" } }));
+    await writeFile(path.join(directory, "server.js"), "console.log('ok');\n");
+    await writeFile(path.join(directory, "huge.js"), "x".repeat(600_000));
+    await writeFile(path.join(directory, "binary.js"), "a\0b\0c");
+
+    const imported = await importLocalProject(directory);
+    expect(Object.keys(imported.files).sort()).toEqual(["package.json", "server.js"]);
+    expect(imported.description).toContain("2 oversized or binary files skipped");
+
+    const status = await fingerprintLocalProject(directory);
+    expect(status.fileCount).toBe(2);
+    expect(status.fingerprint).toBe(imported.fingerprint);
+  });
+
   it("imports a local folder while skipping dependencies, symlinks, and real env secrets", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "launchcheck-project-"));
     directories.push(directory);

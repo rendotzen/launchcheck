@@ -33,7 +33,7 @@ async function waitForHealth(url, timeoutMs = 20_000) {
 async function withBrowser(pageTest) {
   const server = spawn(process.execPath, ["dist-server/index.js"], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), NODE_ENV: "production", FIREWORKS_API_KEY: "", LAUNCHCHECK_ALLOW_LOCAL_IMPORT: "1", NEXUS_BIN: "/definitely/not/a/nexus-binary" },
+    env: { ...process.env, PORT: String(PORT), NODE_ENV: "production", FIREWORKS_API_KEY: "", NEXUS_API_KEY: "", LAUNCHCHECK_ALLOW_LOCAL_IMPORT: "1", NEXUS_BIN: "/definitely/not/a/nexus-binary" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLogs = "";

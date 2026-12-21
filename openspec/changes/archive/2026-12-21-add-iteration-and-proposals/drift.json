@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "runner": "spec-screen-openspec-drift",
   "changeId": "add-iteration-and-proposals",
-  "checkedAt": "2026-12-21T00:48:07.339Z",
+  "checkedAt": "2026-12-21T00:49:45.129Z",
   "status": "passed",
   "driftCount": 0,
   "findings": [],

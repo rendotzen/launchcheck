@@ -3,11 +3,20 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import type { FileMap } from "./engine/types.js";
 
-const TEXT_FILE = /\.(json|ya?ml|toml|js|jsx|ts|tsx|mjs|cjs|css|html|md|txt|patch|gitignore)$/i;
-const SKIP_DIR = /^(node_modules|\.git|dist|dist-server|coverage|\.next|vendor)$/;
-const MAX_FILES = 120;
-const MAX_FILE_BYTES = 320_000;
-const MAX_TOTAL_BYTES = 1_500_000;
+/**
+ * Intake policy shared with the upload picker (src/App.tsx) and the bundle
+ * validator (server/index.ts). Keep the three in sync so any app that can be
+ * imported through one path behaves the same through the others.
+ */
+const TEXT_FILE = /\.(json|jsonc|json5|ya?ml|toml|[cm]?[jt]sx?|css|s[ac]ss|less|html?|md|mdx|txt|text|patch|diff|py|pyi|go|rs|rb|php|java|kt|kts|scala|groovy|gradle|cs|fs|c|cc|cpp|cxx|h|hh|hpp|swift|dart|lua|r|jl|exs?|erl|hrl|clj|cljs|hs|ml|mli|sql|sh|bash|zsh|fish|ps1|bat|cmd|vue|svelte|astro|ejs|hbs|pug|jade|twig|liquid|jinja2?|erb|xml|svg|csv|tsv|ini|cfg|conf|properties|graphql|gql|proto|tf|hcl|mod|sum|gitignore|gitattributes|gitmodules|dockerignore|editorconfig|npmrc|yarnrc|nvmrc|babelrc|eslintrc|prettierrc|browserslistrc|pylintrc|stylelintrc)$/i;
+/** Well-known source/config files that carry no extension or a special name. */
+const SPECIAL_FILE = /^(?:Dockerfile(?:\.[A-Za-z0-9._-]+)?|Containerfile|Makefile|Procfile|Gemfile|Rakefile|Podfile|Justfile|Brewfile|Caddyfile|Vagrantfile|Fastfile|Appfile|Pipfile|LICENSE(?:\.[A-Za-z0-9._-]+)?|NOTICE|AUTHORS|README|CHANGELOG|CHANGES|HISTORY|CONTRIBUTING|CODEOWNERS|\.node-version|\.python-version|\.ruby-version|\.tool-versions)$/i;
+/** Lockfiles are deterministic noise: huge, never edited, and useless for launch checks. */
+const LOCK_FILE = /^(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|composer\.lock|Gemfile\.lock|Cargo\.lock|Pipfile\.lock)$/i;
+const SKIP_DIR = /^(node_modules|\.git|dist|dist-server|coverage|\.next|vendor|__pycache__|\.venv|venv|target|build|out|obj|Pods|\.dart_tool|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.turbo|\.parcel-cache|\.cache|\.idea|\.vscode)$/;
+const MAX_FILES = 240;
+const MAX_FILE_BYTES = 512_000;
+const MAX_TOTAL_BYTES = 3_000_000;
 
 export interface ImportedProject {
   name: string;
@@ -29,7 +38,8 @@ export class ProjectImportError extends Error {
 
 function supportedFile(filePath: string): boolean {
   const base = path.posix.basename(filePath.replace(/\\/g, "/"));
-  return TEXT_FILE.test(base) || base === ".env.example" || /^\.env\.production(?:\.local)?$/.test(base);
+  if (LOCK_FILE.test(base)) return false;
+  return TEXT_FILE.test(base) || SPECIAL_FILE.test(base) || /^\.env\.(?:example|sample|template|production(?:\.local)?)$/i.test(base);
 }
 
 function projectNameFromFiles(files: FileMap, fallback: string): string {
@@ -41,19 +51,13 @@ function projectNameFromFiles(files: FileMap, fallback: string): string {
 }
 
 function redactEnvValue(file: string, content: string): string {
-  if (file === ".env.example") return content;
+  if (/^\.env\.(?:example|sample|template)$/i.test(file)) return content;
   return content.split("\n").map((line) => {
     const match = line.match(/^(\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*)(.*)$/);
     if (!match) return line;
     if (/(SECRET|TOKEN|PASSWORD|PRIVATE|API_KEY|ACCESS_KEY)/i.test(match[2])) return `${match[1]}[redacted]`;
     return line;
   }).join("\n");
-}
-
-function validateReadText(file: string, text: string): string {
-  if (text.includes("\0")) throw new ProjectImportError(`${file} looks like a binary file.`, 400, "PROJECT_FILE_INVALID");
-  if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new ProjectImportError(`${file} is larger than 320 KB.`, 400, "PROJECT_FILE_TOO_LARGE");
-  return redactEnvValue(file, text);
 }
 
 function directoryFingerprint(entries: string[]): string {
@@ -91,6 +95,7 @@ export async function importLocalProject(directoryInput: string): Promise<Import
   const fingerprintEntries: string[] = [];
   let count = 0;
   let total = 0;
+  let skipped = 0;
 
   async function walk(current: string, relative = "") {
     const entries = await readdir(current, { withFileTypes: true });
@@ -107,12 +112,13 @@ export async function importLocalProject(directoryInput: string): Promise<Import
       if (count >= MAX_FILES) throw new ProjectImportError(`A project can contain at most ${MAX_FILES} source and configuration files.`);
       const fullPath = path.join(current, entry.name);
       const info = await stat(fullPath);
-      if (info.size > MAX_FILE_BYTES) throw new ProjectImportError(`${rel} is larger than 320 KB.`);
+      if (info.size > MAX_FILE_BYTES) { skipped += 1; continue; }
       const rawText = await readFile(fullPath, "utf8");
+      if (rawText.includes("\0")) { skipped += 1; continue; }
       fingerprintEntries.push(contentFingerprint(rel, rawText));
-      const text = validateReadText(rel, rawText);
+      const text = redactEnvValue(rel, rawText);
       total += Buffer.byteLength(text, "utf8");
-      if (total > MAX_TOTAL_BYTES) throw new ProjectImportError("The project is larger than 1.5 MB. Include only source and configuration files.");
+      if (total > MAX_TOTAL_BYTES) throw new ProjectImportError("The project is larger than 3 MB. Include only source and configuration files.");
       files[rel] = text;
       count += 1;
     }
@@ -123,7 +129,7 @@ export async function importLocalProject(directoryInput: string): Promise<Import
   const fallback = path.basename(directory) || "Local project";
   return {
     name: projectNameFromFiles(files, fallback),
-    description: `Local folder · ${fallback} · ${count} files scanned in memory.`,
+    description: `Local folder · ${fallback} · ${count} files scanned in memory.${skipped > 0 ? ` ${skipped} oversized or binary files skipped.` : ""}`,
     files,
     fingerprint: directoryFingerprint(fingerprintEntries),
   };
@@ -148,8 +154,9 @@ export async function fingerprintLocalProject(directoryInput: string): Promise<{
       if (!entry.isFile() || !supportedFile(rel)) continue;
       if (entries.length >= MAX_FILES) throw new ProjectImportError(`A project can contain at most ${MAX_FILES} source and configuration files.`);
       const info = await stat(path.join(current, entry.name));
-      if (info.size > MAX_FILE_BYTES) throw new ProjectImportError(`${rel} is larger than 320 KB.`);
+      if (info.size > MAX_FILE_BYTES) continue;
       const rawText = await readFile(path.join(current, entry.name), "utf8");
+      if (rawText.includes("\0")) continue;
       entries.push(contentFingerprint(rel, rawText));
     }
   }
@@ -282,9 +289,11 @@ export async function importGitHubProject(repoUrl: string, options: GitHubImport
       const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`;
       const response = await fetchImpl(rawUrl, { headers: { "User-Agent": "Spec Screen" }, signal: AbortSignal.timeout(10_000) });
       if (!response.ok) throw new ProjectImportError(`GitHub returned HTTP ${response.status} for ${entry.path}.`, 502, "GITHUB_FILE_FAILED");
-      const text = validateReadText(entry.path, await response.text());
+      const rawText = await response.text();
+      if (rawText.includes("\0")) continue;
+      const text = redactEnvValue(entry.path, rawText);
       total += Buffer.byteLength(text, "utf8");
-      if (total > MAX_TOTAL_BYTES) throw new ProjectImportError("The repository exceeds the 1.5 MB project bundle limit.", 400, "PROJECT_TOO_LARGE");
+      if (total > MAX_TOTAL_BYTES) throw new ProjectImportError("The repository exceeds the 3 MB project bundle limit.", 400, "PROJECT_TOO_LARGE");
       files[entry.path] = text;
     }
   }

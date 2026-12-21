@@ -103,10 +103,19 @@ export interface RoutingCatalog {
   defaultConfig: RoutingConfig;
 }
 
+export interface LocalAgentStatus {
+  available: boolean;
+  name: string;
+  binary: string;
+  version: string | null;
+  reason: string;
+}
+
 export interface RunnerStatus {
   connected: boolean;
   queuedRuns: number;
   activeRuns?: number;
+  localAgent?: LocalAgentStatus;
   reason: string;
 }
 

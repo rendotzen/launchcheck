@@ -23,6 +23,7 @@ import type { OpenSpecVerificationEvidence } from "../openspec/types.js";
 import type { AppliedFix, DocumentationDriftReport, FileMap, Finding, FixVerification, ScanOptions, ScanReport } from "../engine/types.js";
 import type { RoutedStage, RoutingConfig } from "../routing/policy.js";
 import { runStore } from "./store.js";
+import { buildApplyPrompt, buildExplorePrompt, getLocalAgentStatus, runLocalAgentStage } from "./agent.js";
 import type {
   BrainstormAnswer,
   BrainstormNotes,
@@ -937,5 +938,337 @@ export function archiveRun(runId: string): RunRecord {
   runStore.appendEvent(runId, "stage.completed", { message: archive.summary }, "archived", "archive");
   runStore.appendEvent(runId, "run.archived", { archive }, "archived");
   runStore.appendEvent(runId, "run.completed", { message: "Run archived through OpenSpec." });
+  return runStore.getRun(runId)!;
+}
+
+/** Run the local OpenCode coding agent for OpenSpec explore (Brainstorm) in the run's isolated workspace. */
+export async function runAgentExplore(runId: string, options: { model?: string | null } = {}): Promise<RunRecord> {
+  const run = requireRun(runId);
+  if (!run.files || !run.report) throw httpError("This run has no bundle to explore.", 409, "RUN_BUNDLE_MISSING");
+  const status = await getLocalAgentStatus();
+  if (!status.available) throw httpError(status.reason, 503, "LOCAL_AGENT_UNAVAILABLE");
+
+  const workspace = getOpenSpecWorkspace(runId);
+  const startedAt = new Date().toISOString();
+  const model = options.model?.trim() || null;
+
+  runStore.updateRun(runId, (record) => {
+    record.agent = {
+      stage: "explore",
+      agent: "opencode",
+      model,
+      status: "running",
+      startedAt,
+      completedAt: null,
+      durationMs: null,
+      exitCode: null,
+      summary: "OpenCode is exploring the workspace with OpenSpec context.",
+      output: "",
+    };
+  });
+  runStore.appendEvent(runId, "agent.status", { agent: "opencode", stage: "explore", status: "running", model }, "active", "brainstorm");
+
+  const prompt = buildExplorePrompt(run.projectName, run.openspec?.changeId ?? null, run.findings, run.taskSummary);
+  const result = await runLocalAgentStage({
+    stage: "explore",
+    workspace,
+    prompt,
+    model,
+    onLog: (line) => {
+      runStore.appendEvent(runId, "agent.output", { agent: "opencode", stage: "explore", line }, "active", "brainstorm");
+    },
+  });
+
+  const completedAt = new Date().toISOString();
+  runStore.updateRun(runId, (record) => {
+    record.agent = {
+      stage: "explore",
+      agent: "opencode",
+      model: result.model,
+      status: result.ok ? "completed" : "failed",
+      startedAt,
+      completedAt,
+      durationMs: result.durationMs,
+      exitCode: result.exitCode,
+      summary: result.summary,
+      output: result.output,
+    };
+  });
+  runStore.appendEvent(
+    runId,
+    "agent.status",
+    { agent: "opencode", stage: "explore", status: result.ok ? "completed" : "failed", summary: result.summary, durationMs: result.durationMs },
+    result.ok ? "completed" : "failed",
+    "brainstorm",
+  );
+  return runStore.getRun(runId)!;
+}
+
+/** Run the local OpenCode coding agent for OpenSpec apply (Execute) and verify its edits deterministically. */
+export async function runAgentExecute(runId: string, options: { model?: string | null } = {}): Promise<RunRecord> {
+  const run = requireRun(runId);
+  if (!run.files || !run.report) throw httpError("This run has no bundle to execute.", 409, "RUN_BUNDLE_MISSING");
+  if (!run.proposal) throw httpError("Create a proposal before running the local agent.", 409, "PROPOSAL_REQUIRED");
+  if (run.proposal.approval.status !== "approved") throw httpError("Approve the proposal before running the local agent.", 409, "PROPOSAL_NOT_APPROVED");
+  if (!run.openspec) throw httpError("This run has no OpenSpec change workspace.", 409, "OPENSPEC_MISSING");
+
+  const status = await getLocalAgentStatus();
+  if (!status.available) throw httpError(status.reason, 503, "LOCAL_AGENT_UNAVAILABLE");
+
+  const workspace = getOpenSpecWorkspace(runId);
+  const startedAt = new Date().toISOString();
+  const model = options.model?.trim() || null;
+
+  const applyInstructions = getOpenSpecApplyInstructions(runId, run.openspec.changeId);
+  const applyContext = JSON.stringify({
+    state: applyInstructions.state,
+    progress: applyInstructions.progress,
+    taskTrackingConfigured: applyInstructions.taskTrackingConfigured,
+    lifecycle: applyInstructions.lifecycle,
+  });
+
+  runStore.updateRun(runId, (record) => {
+    record.status = "executing";
+    record.agent = {
+      stage: "apply",
+      agent: "opencode",
+      model,
+      status: "running",
+      startedAt,
+      completedAt: null,
+      durationMs: null,
+      exitCode: null,
+      summary: "OpenCode is applying the approved OpenSpec proposal inside the isolated workspace.",
+      output: "",
+    };
+  });
+  runStore.appendEvent(runId, "stage.started", { message: "Starting local OpenCode agent for OpenSpec apply." }, "active", "execute");
+  runStore.appendEvent(runId, "agent.status", { agent: "opencode", stage: "apply", status: "running", model }, "active", "execute");
+
+  const inScopeIds = new Set(run.proposal.scope.findingIds);
+  const targetFindings = run.findings.filter((f) => (f.id && inScopeIds.has(f.id)) || run.proposal!.scope.ruleIds.includes(f.ruleId));
+  const initialDrift = run.proposal.scope.includeDrift
+    ? checkDocumentationDrift(run.files, run.report.architecture.routes).findings
+    : [];
+
+  const prompt = buildApplyPrompt({
+    projectName: run.projectName,
+    changeId: run.openspec.changeId,
+    proposalTitle: run.proposal.title,
+    findings: targetFindings.length ? targetFindings : run.findings,
+    driftItems: initialDrift,
+    applyContext,
+  });
+
+  const beforeFiles = structuredClone(run.files);
+  const result = await runLocalAgentStage({
+    stage: "apply",
+    workspace,
+    prompt,
+    model,
+    onLog: (line) => {
+      runStore.appendEvent(runId, "agent.output", { agent: "opencode", stage: "apply", line }, "active", "execute");
+    },
+  });
+
+  const completedAt = new Date().toISOString();
+  const afterFiles = Object.keys(result.files).length ? result.files : beforeFiles;
+  const changedPaths = [...new Set([...Object.keys(beforeFiles), ...Object.keys(afterFiles)])]
+    .filter((file) => beforeFiles[file] !== afterFiles[file])
+    .sort();
+  const diff = changedPaths
+    .map((file) => createTwoFilesPatch(`a/${file}`, `b/${file}`, beforeFiles[file] ?? "", afterFiles[file] ?? "", "", ""))
+    .join("\n");
+
+  const rescan = scanFiles(afterFiles, {
+    runDeploymentPreflight: run.report.deploymentPreflight.status !== "not_run",
+    runDocumentationDrift: run.proposal.scope.includeDrift || run.report.documentationDrift.status !== "not_run",
+  });
+  const drift: DocumentationDriftReport | null = run.proposal.scope.includeDrift
+    ? checkDocumentationDrift(afterFiles, rescan.architecture.routes)
+    : null;
+  const remainingFindings = toRunFindings(rescan.findings);
+  const remainingAutofix = rescan.findings.filter((f) => f.autofix).length;
+  const remainingManual = rescan.findings.filter((f) => !f.autofix).length;
+  const validation = validateOpenSpecChange(runId, run.openspec.changeId);
+  const currentBundleId = bundleId(afterFiles);
+
+  const checks: FixVerification["checks"] = [
+    {
+      id: "static",
+      title: "Static rescan after agent edits",
+      status: result.ok && rescan.findings.length === 0 ? "passed" : "failed",
+      detail: !result.ok
+        ? result.summary
+        : rescan.findings.length === 0
+          ? `OpenCode exited 0; 0 findings remaining (score ${rescan.score}/100).`
+          : `${rescan.findings.length} finding${rescan.findings.length === 1 ? "" : "s"} remaining (score ${rescan.score}/100).`,
+    },
+    {
+      id: "openspec",
+      title: "OpenSpec strict validation",
+      status: validation.valid ? "passed" : "failed",
+      detail: validation.valid ? "OpenSpec change passed strict validation." : "OpenSpec validation reported issues.",
+    },
+    {
+      id: "drift",
+      title: "Documentation drift check",
+      status: !drift ? "not_run" : (drift.driftCount === 0 ? "passed" : "failed"),
+      detail: !drift ? "Documentation drift was not included in this proposal." : (drift.driftCount === 0 ? "Zero documentation drift." : `${drift.driftCount} drift item(s) remain.`),
+    },
+    { id: "build", title: "Production build", status: "not_run", detail: "Not run by the in-process runner." },
+    { id: "tests", title: "Automated tests", status: "not_run", detail: "Not run by the in-process runner." },
+    { id: "runtime", title: "Runtime probe", status: "not_run", detail: "Not run by the in-process runner." },
+    { id: "browser", title: "Browser walkthrough", status: "not_run", detail: "Not run by the in-process runner." },
+  ];
+
+  const passed = result.ok && validation.valid && rescan.findings.length === 0 && (!drift || drift.driftCount === 0);
+  if (passed) {
+    markOpenSpecTasks(workspace, run.openspec.changeId, true);
+  }
+  const applyAfter = getOpenSpecApplyInstructions(runId, run.openspec.changeId);
+  const stopReason = passed ? "passed" : (result.ok ? "remaining_findings" : "agent_failed");
+  const applied: AppliedFix[] = changedPaths.map((file) => ({
+    findingId: `agent:${file}`,
+    ruleId: "AGENT_EDIT",
+    title: `OpenCode edit: ${file}`,
+    file,
+    summary: "Applied by local OpenCode coding agent inside isolated OpenSpec workspace.",
+  }));
+  const evidence: OpenSpecVerificationEvidence = {
+    schemaVersion: 1,
+    runner: "spec-screen-openspec-runner",
+    framework: "Fission-AI/OpenSpec",
+    openspecVersion: run.openspec.version,
+    changeId: run.openspec.changeId,
+    status: passed ? "passed" : "failed",
+    checkedAt: completedAt,
+    bundleId: currentBundleId,
+    iteration: 1,
+    maxIterations: 1,
+    iterations: [{
+      iteration: 1,
+      status: passed ? "passed" : "failed",
+      applied: applied.length,
+      docChanges: 0,
+      remainingFindings: remainingFindings.length,
+      remainingAutofix,
+      remainingFixableDrift: drift?.findings.filter((f) => f.kind === "undocumented_endpoint").length ?? 0,
+      driftCount: drift?.driftCount ?? null,
+      openspecValid: validation.valid,
+      applyState: applyAfter.state,
+      bundleId: currentBundleId,
+      checkedAt: completedAt,
+      message: result.summary,
+    }],
+    openspecValid: validation.valid,
+    applyState: applyAfter.state,
+    lifecycleHooks: [
+      ...(applyInstructions.lifecycle?.before ?? []),
+      ...(applyInstructions.lifecycle?.completed ?? []),
+    ].map((action) => action.id),
+    checks: checks.map((check) => ({ id: check.id, status: check.status, detail: check.detail })),
+  };
+  const evidencePath = writeVerificationEvidence(workspace, run.openspec.changeId, evidence);
+  const verification: FixVerification = {
+    bundleId: currentBundleId,
+    checkedAt: completedAt,
+    scope: "static_only",
+    status: passed ? "passed" : "blocked",
+    canClaimFixed: false,
+    canArchive: passed && applyAfter.state === "all_done",
+    checks,
+    fixes: changedPaths.map((file) => ({
+      findingId: `agent:${file}`,
+      title: `Edited by OpenCode (${file})`,
+      file,
+      status: passed ? "resolved_static" : "still_detected",
+    })),
+  };
+  const iteration: ExecutionIteration = {
+    iteration: 1,
+    startedAt,
+    completedAt,
+    status: passed ? "passed" : "failed",
+    applied,
+    docChanges: [],
+    remainingFindings,
+    remainingAutofix,
+    remainingManual,
+    remainingFixableDrift: drift?.findings.filter((f) => f.kind === "undocumented_endpoint").length ?? 0,
+    driftCount: drift?.driftCount ?? null,
+    openspecValid: validation.valid,
+    applyState: applyAfter.state,
+    bundleId: currentBundleId,
+    evidencePath,
+    message: passed
+      ? `OpenCode edited ${changedPaths.length} file(s); static rescan, OpenSpec validation, and drift gate passed.`
+      : `OpenCode run stopped (${stopReason.replace(/_/g, " ")}). Archive stays locked.`,
+  };
+
+  runStore.updateRun(runId, (record) => {
+    record.files = afterFiles;
+    record.report = publicReport(rescan);
+    if (drift) record.drift = drift;
+    record.status = passed ? "executed" : "needs_attention";
+    record.agent = {
+      stage: "apply",
+      agent: "opencode",
+      model: result.model,
+      status: result.ok ? "completed" : "failed",
+      startedAt,
+      completedAt,
+      durationMs: result.durationMs,
+      exitCode: result.exitCode,
+      summary: result.summary,
+      output: result.output,
+    };
+    if (record.openspec) {
+      record.openspec = {
+        ...record.openspec,
+        validation,
+        applyState: applyAfter.state,
+        evidencePath,
+        evidence: {
+          status: evidence.status,
+          bundleId: evidence.bundleId,
+          checkedAt: evidence.checkedAt,
+          iterations: 1,
+          stopReason,
+        },
+        artifacts: readArtifactStatus(workspace, record.openspec.changeId),
+      };
+    }
+    record.execution = {
+      executedAt: completedAt,
+      applied,
+      docChanges: [],
+      diff,
+      report: publicReport(rescan),
+      files: afterFiles,
+      verification,
+      remainingFindings,
+      drift,
+      openspecValidation: validation,
+      verificationEvidencePath: evidencePath,
+      iterations: [iteration],
+      maxIterations: 1,
+      stopReason,
+    };
+  });
+  runStore.appendEvent(
+    runId,
+    "agent.status",
+    { agent: "opencode", stage: "apply", status: result.ok ? "completed" : "failed", summary: result.summary, changedFiles: changedPaths.length, durationMs: result.durationMs },
+    passed ? "completed" : "failed",
+    "execute",
+  );
+  runStore.appendEvent(
+    runId,
+    passed ? "verification.passed" : "verification.failed",
+    { message: iteration.message, checks: checks.filter((c) => c.status === (passed ? "passed" : "failed")).map((c) => c.id), evidencePath },
+    passed ? "completed" : "failed",
+    "execute",
+  );
   return runStore.getRun(runId)!;
 }

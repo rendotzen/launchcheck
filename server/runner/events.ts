@@ -15,6 +15,8 @@ export const RUNNER_EVENT_TYPES = [
   "proposal.approved",
   "proposal.rejected",
   "stage.started",
+  "agent.output",
+  "agent.status",
   "iteration.started",
   "iteration.completed",
   "stage.completed",

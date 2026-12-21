@@ -110,6 +110,23 @@ describe("Nexus model discovery", () => {
     });
   });
 
+  it("maps the canonical Kimi K3.1 Pro model to the approved routing alias without admitting Ultra-fast", async () => {
+    await withCatalogServer(200, {
+      data: [
+        { id: "accounts/fireworks/models/kimi-k3p1-pro", shortId: "kimi-k3p1-pro", display_name: "Kimi K3.1 Pro", owned_by: "fireworks" },
+        { id: "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast", shortId: "kimi-k3p1-pro-ultrafast", display_name: "Kimi K3.1 Pro Ultra-fast", owned_by: "fireworks" },
+      ],
+    }, async (url) => {
+      const result = await discoverNexusModels("fw-test-secret-123456", { FIREWORKS_MODELS_URL: url });
+      expect(result.models.find((model) => model.id === "accounts/fireworks/models/kimi-k3p1-pro")).toMatchObject({
+        routingId: "kimi-latest", routable: true, label: "Kimi K3.1 Pro",
+      });
+      expect(result.models.find((model) => model.id === "accounts/fireworks/routers/kimi-k3p1-pro-ultrafast")).toMatchObject({
+        routingId: null, routable: false,
+      });
+    });
+  });
+
   it("rejects an invalid key without exposing it", async () => {
     const secret = "fw-invalid-secret-9999";
     await withCatalogServer(401, { error: "Unauthorized" }, async (url) => {

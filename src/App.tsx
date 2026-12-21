@@ -44,9 +44,14 @@ const FALLBACK_MODELS: ModelInfo[] = [
   { id: "kimi-latest", label: "Kimi K3.1 Pro", vendor: "Moonshot AI", note: "Standard · deeper review" },
 ];
 
-const TEXT_FILE = /\.(json|ya?ml|toml|js|jsx|ts|tsx|mjs|cjs|css|html|md|txt|patch|gitignore)$/i;
-const SKIP_PATH = /(^|\/)(node_modules|\.git|dist|dist-server|coverage|\.next|vendor)(\/|$)/;
-const MAX_FILES = 120;
+// Intake policy mirrors server/projectImport.ts and server/index.ts — keep in sync.
+const TEXT_FILE = /\.(json|jsonc|json5|ya?ml|toml|[cm]?[jt]sx?|css|s[ac]ss|less|html?|md|mdx|txt|text|patch|diff|py|pyi|go|rs|rb|php|java|kt|kts|scala|groovy|gradle|cs|fs|c|cc|cpp|cxx|h|hh|hpp|swift|dart|lua|r|jl|exs?|erl|hrl|clj|cljs|hs|ml|mli|sql|sh|bash|zsh|fish|ps1|bat|cmd|vue|svelte|astro|ejs|hbs|pug|jade|twig|liquid|jinja2?|erb|xml|svg|csv|tsv|ini|cfg|conf|properties|graphql|gql|proto|tf|hcl|mod|sum|gitignore|gitattributes|gitmodules|dockerignore|editorconfig|npmrc|yarnrc|nvmrc|babelrc|eslintrc|prettierrc|browserslistrc|pylintrc|stylelintrc)$/i;
+const SPECIAL_FILE = /^(?:Dockerfile(?:\.[A-Za-z0-9._-]+)?|Containerfile|Makefile|Procfile|Gemfile|Rakefile|Podfile|Justfile|Brewfile|Caddyfile|Vagrantfile|Fastfile|Appfile|Pipfile|LICENSE(?:\.[A-Za-z0-9._-]+)?|NOTICE|AUTHORS|README|CHANGELOG|CHANGES|HISTORY|CONTRIBUTING|CODEOWNERS|\.node-version|\.python-version|\.ruby-version|\.tool-versions)$/i;
+const ENV_FILE = /^\.env\.(?:example|sample|template|production(?:\.local)?)$/i;
+const LOCK_FILE = /^(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|composer\.lock|Gemfile\.lock|Cargo\.lock|Pipfile\.lock)$/i;
+const SKIP_PATH = /(^|\/)(node_modules|\.git|dist|dist-server|coverage|\.next|vendor|__pycache__|\.venv|venv|target|build|out|obj|Pods|\.dart_tool|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.turbo|\.parcel-cache|\.cache|\.idea|\.vscode)(\/|$)/;
+const MAX_FILES = 240;
+const MAX_FILE_BYTES = 512_000;
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -539,10 +544,10 @@ export default function App() {
     }
     setBusyAction("folder");
     try {
-      const imported = await api.importFolder(cleaned);
+      const imported = await api.importFolder(cleaned, { runDeploymentPreflight: true, runDocumentationDrift: true });
       const displayName = defaultProjectAlias(imported.name);
-      addProject(imported, { kind: "folder", label: "Connected folder", detail: cleaned, ...(displayName ? { displayName } : {}) });
-      setToast(`Connected ${displayName ?? imported.name} as a new project from the local folder.`);
+      addProject(imported, { kind: "folder", label: "Connected folder", detail: cleaned, ...(displayName ? { displayName } : {}) }, { demonstrate: true });
+      setToast(`Connected ${displayName ?? imported.name} with preflight, drift, and pending workflow items ready.`);
     } finally { setBusyAction(null); }
   }
 
@@ -574,9 +579,9 @@ export default function App() {
       const usable = candidates.filter((file) => {
         const path = ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/");
         const base = path.split("/").pop() || "";
-        return !SKIP_PATH.test(path) && (TEXT_FILE.test(base) || base.startsWith(".env")) && file.size <= 320_000 && !base.endsWith("package-lock.json");
+        return !SKIP_PATH.test(path) && (TEXT_FILE.test(base) || SPECIAL_FILE.test(base) || ENV_FILE.test(base)) && !LOCK_FILE.test(base) && file.size <= MAX_FILE_BYTES;
       }).slice(0, MAX_FILES);
-      if (!usable.length) throw new Error("No supported source or configuration files were found. Choose a React + Express project folder.");
+      if (!usable.length) throw new Error("No supported source or configuration files were found. Choose a project folder with source or configuration files.");
       const rawPaths = usable.map((file) => ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name).replace(/\\/g, "/"));
       const firstSegment = rawPaths[0].includes("/") ? rawPaths[0].split("/")[0] + "/" : "";
       const stripRoot = firstSegment && rawPaths.every((item) => item.startsWith(firstSegment));

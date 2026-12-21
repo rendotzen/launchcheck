@@ -126,6 +126,19 @@ export interface ArchiveRecord {
   specsUpdated: boolean;
 }
 
+export interface LocalAgentExecutionRecord {
+  stage: "explore" | "propose" | "apply";
+  agent: string;
+  model: string | null;
+  status: "running" | "completed" | "failed";
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number | null;
+  exitCode: number | null;
+  summary: string;
+  output: string;
+}
+
 export interface RunRecord {
   id: string;
   /** Stable browser project identity. Optional for runs created before the field existed. */
@@ -147,6 +160,7 @@ export interface RunRecord {
   drift: DocumentationDriftReport | null;
   archive: ArchiveRecord | null;
   openspec: OpenSpecRunState | null;
+  agent?: LocalAgentExecutionRecord | null;
 }
 
 export interface RunSummary {

@@ -2,11 +2,9 @@
 
 ## What is generated
 
-`../launchcheck-demo-screen.webm` is a 1440×900, 25 fps, VP9 screen recording. Duration: about 29 seconds. It is silent by design.
+`npm run record:demo` produces a 1440×900, 25 fps, VP9 silent screen recording at `../launchcheck-demo-screen.webm` as a timing/storyboard reference. Re-run `npm run record:demo` whenever you want a fresh reference capture against the current build.
 
-**This recording predates the verification-status UI. Re-record after the current source is deployed.**
-
-**Do not submit this file by itself.** The buildathon requires a human speaker explaining the project and explicitly prohibits AI-generated voiceovers. Use this recording as the timing/storyboard reference, or record a new take while following the same click path with your microphone on.
+**Do not submit the silent file by itself.** The buildathon requires a human speaker explaining the project and explicitly prohibits AI-generated voiceovers. Record a single take with your microphone on while following the click path below.
 
 ## Preferred way to produce the final submission video
 

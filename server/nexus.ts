@@ -190,6 +190,10 @@ function configuredKey(env: NodeJS.ProcessEnv): { apiKey: string; source: NexusK
   return null;
 }
 
+export function getConfiguredApiKey(env: NodeJS.ProcessEnv = process.env): { apiKey: string; source: NexusKeySource } | null {
+  return configuredKey(env);
+}
+
 export function getNexusCredentialStatus(env: NodeJS.ProcessEnv = process.env): NexusCredentialStatus {
   const configured = configuredKey(env);
   if (!configured) return { apiKeyConfigured: false, keySource: null, keyHint: null };
@@ -229,6 +233,12 @@ function modelLabelFromId(id: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+const STANDARD_MODEL_ALIASES: Record<string, (typeof ALLOWED_MODEL_IDS)[number]> = {
+  "kimi-k3p1-pro": "kimi-latest",
+  "accounts/fireworks/models/kimi-k3p1-pro": "kimi-latest",
+  "accounts/fireworks/routers/kimi-k3p1-pro": "kimi-latest",
+};
+
 function normalizeModel(row: Record<string, unknown>): NexusAvailableModel | null {
   const rawId = typeof row.id === "string" && row.id.trim()
     ? row.id.trim()
@@ -241,7 +251,9 @@ function normalizeModel(row: Record<string, unknown>): NexusAvailableModel | nul
   const shortId = typeof row.shortId === "string" && row.shortId.trim()
     ? row.shortId.trim()
     : rawId.split("/").filter(Boolean).pop() || rawId;
-  const approvedId = ALLOWED_MODEL_IDS.find((id) => id === rawId || id === shortId || rawId.endsWith(`/${id}`));
+  const approvedId = ALLOWED_MODEL_IDS.find((id) => id === rawId || id === shortId || rawId.endsWith(`/${id}`))
+    ?? STANDARD_MODEL_ALIASES[rawId]
+    ?? STANDARD_MODEL_ALIASES[shortId];
   const approved = approvedId ? ALLOWED_MODELS[approvedId] : null;
   const displayName = typeof row.displayName === "string" && row.displayName.trim()
     ? row.displayName.trim()

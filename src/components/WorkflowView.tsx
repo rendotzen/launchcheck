@@ -16,6 +16,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Terminal,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -589,6 +590,27 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
     });
   }
 
+  function executeWithAgent() {
+    if (!run) return;
+    void perform("agent-execute", async () => {
+      const result = await api.agentExecute(run.id);
+      applyResponse(result);
+      const currentExecution = result.run.execution;
+      if (currentExecution) {
+        onApplied({
+          files: currentExecution.files,
+          report: currentExecution.report,
+          applied: currentExecution.applied,
+          diff: currentExecution.diff,
+          verification: currentExecution.verification,
+        });
+      }
+      onToast(currentExecution?.verification.status === "passed"
+        ? "OpenCode finished and static/OpenSpec checks passed."
+        : "OpenCode run finished with remaining issues. Inspect the run output.");
+    });
+  }
+
   function runDrift() {
     if (!run) {
       onRunProjectDrift();
@@ -819,11 +841,17 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
 
         {!execution ? (
           <>
-            <p className="workflow-card-intro">Execute applies the approved deterministic fixes to the in-memory bundle, optionally updates the README for undocumented endpoints, and re-scans the result. Your files on disk are never modified.</p>
-            <button type="button" className="btn btn-primary btn-small" onClick={execute} disabled={proposal?.approval.status !== "approved" || busy !== null}>
-              {busy === "execute" ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}
-              {busy === "execute" ? "Executing…" : "Execute approved proposal"}
-            </button>
+            <p className="workflow-card-intro">Execute applies the approved change inside the isolated OpenSpec workspace and re-scans the result. Run the local <strong>OpenCode</strong> coding agent to execute OpenSpec <code>apply</code> instructions directly, or run the deterministic safe-fix pass. Your files on disk are never modified.</p>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" className="btn btn-primary btn-small" onClick={execute} disabled={proposal?.approval.status !== "approved" || busy !== null}>
+                {busy === "execute" ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}
+                {busy === "execute" ? "Executing…" : "Execute approved proposal"}
+              </button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={executeWithAgent} disabled={proposal?.approval.status !== "approved" || busy !== null}>
+                {busy === "agent-execute" ? <LoaderCircle className="spin" size={15} /> : <Terminal size={15} />}
+                {busy === "agent-execute" ? "Running OpenCode…" : "Run with OpenCode agent"}
+              </button>
+            </div>
             {proposal?.approval.status !== "approved" && <p className="workflow-muted">Approve the proposal to unlock Execute.</p>}
           </>
         ) : (

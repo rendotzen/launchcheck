@@ -29,7 +29,8 @@ import { runStore } from "./runner/store.js";
 import { getOpenSpecIntegrationStatus } from "./openspec/index.js";
 import type { RunFinding } from "./runner/types.js";
 import type { RunnerEvent } from "./runner/events.js";
-import { answerBrainstorm, archiveRun, createProposal, decideProposal, executeProposal, runDriftCheck, startWorkflow } from "./runner/workflow.js";
+import { answerBrainstorm, archiveRun, createProposal, decideProposal, executeProposal, runAgentExecute, runAgentExplore, runDriftCheck, startWorkflow } from "./runner/workflow.js";
+import { getLocalAgentStatus } from "./runner/agent.js";
 import { DEMO_DESCRIPTION, DEMO_FILES, DEMO_NAME } from "./engine/demo.js";
 import { applySafeFixes, applySelectedFixes } from "./engine/fixer.js";
 import { publicReport, scanFiles } from "./engine/scanner.js";
@@ -53,7 +54,7 @@ app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
-app.use(express.json({ limit: "3mb" }));
+app.use(express.json({ limit: "8mb" }));
 
 class InputError extends Error {
   status = 400;
@@ -64,7 +65,7 @@ function validateFiles(value: unknown): FileMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new InputError("Send files as an object mapping paths to text contents.");
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length === 0) throw new InputError("The project bundle is empty.");
-  if (entries.length > 120) throw new InputError("A bundle can contain at most 120 files.");
+  if (entries.length > 240) throw new InputError("A bundle can contain at most 240 files.");
   let total = 0;
   const clean: FileMap = {};
   for (const [rawPath, rawContent] of entries) {
@@ -74,10 +75,10 @@ function validateFiles(value: unknown): FileMap {
       throw new InputError("One or more file paths are invalid.");
     }
     const bytes = Buffer.byteLength(rawContent, "utf8");
-    if (bytes > 320_000) throw new InputError(`${normalized} is larger than 320 KB.`);
+    if (bytes > 512_000) throw new InputError(`${normalized} is larger than 512 KB.`);
     if (rawContent.includes("\0")) throw new InputError(`${normalized} looks like a binary file.`);
     total += bytes;
-    if (total > 1_500_000) throw new InputError("The bundle is larger than 1.5 MB. Include only source and configuration files.");
+    if (total > 3_000_000) throw new InputError("The bundle is larger than 3 MB. Include only source and configuration files.");
     clean[normalized] = rawContent;
   }
   return clean;
@@ -263,13 +264,20 @@ app.get("/api/openspec/status", (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.get("/api/runner/status", (_req, res) => {
+app.get("/api/runner/status", async (_req, res) => {
   res.json({
     connected: true,
     queuedRuns: runStore.countQueued(),
     activeRuns: runStore.countActive(),
-    reason: "The in-process Spec Screen runner executes Brainstorm, Propose, Execute, Archive, and Drift. Every timeline entry is a real server event.",
+    localAgent: await getLocalAgentStatus(),
+    reason: "The in-process Spec Screen runner executes Brainstorm, Propose, Execute, Archive, and Drift. When OpenCode is installed locally, it can also execute OpenSpec explore and apply inside isolated workspaces.",
   });
+});
+
+app.get("/api/agent/status", async (_req, res, next) => {
+  try {
+    res.json(await getLocalAgentStatus());
+  } catch (error) { next(error); }
 });
 
 app.get("/api/nexus/status", async (_req, res, next) => {
@@ -370,6 +378,22 @@ app.post("/api/runs/:id/brainstorm/answers", runAction((id, body) => answerBrain
 app.post("/api/runs/:id/propose", runAction((id) => createProposal(id)));
 app.post("/api/runs/:id/proposal/decision", runAction((id, body) => decideProposal(id, body.approve, body.fingerprint)));
 app.post("/api/runs/:id/execute", runAction((id) => executeProposal(id)));
+app.post("/api/runs/:id/agent/explore", async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const model = typeof req.body?.model === "string" ? req.body.model : null;
+    await runAgentExplore(id, { model });
+    res.json({ run: runStore.getRun(id), events: runStore.getEvents(id) ?? [] });
+  } catch (error) { next(error); }
+});
+app.post("/api/runs/:id/agent/execute", async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const model = typeof req.body?.model === "string" ? req.body.model : null;
+    await runAgentExecute(id, { model });
+    res.json({ run: runStore.getRun(id), events: runStore.getEvents(id) ?? [] });
+  } catch (error) { next(error); }
+});
 app.post("/api/runs/:id/drift", runAction((id) => runDriftCheck(id)));
 app.post("/api/runs/:id/archive", runAction((id) => archiveRun(id)));
 
@@ -409,6 +433,58 @@ app.post("/api/scan", (req, res, next) => {
     const files = validateFiles(req.body?.files);
     const options = scanOptions(req.body);
     res.json({ report: publicReport(scanFiles(files, options)), files: Object.keys(files).sort() });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/fix/ai", async (req, res, next) => {
+  try {
+    const files = validateFiles(req.body?.files);
+    const options = scanOptions(req.body);
+    const findingIds = Array.isArray(req.body?.findingIds)
+      ? req.body.findingIds.filter((item: unknown): item is string => typeof item === "string")
+      : [];
+    const driftIds = Array.isArray(req.body?.driftIds)
+      ? req.body.driftIds.filter((item: unknown): item is string => typeof item === "string")
+      : [];
+    const includeDrift = driftIds.length > 0 || (findingIds.length === 0 && options.runDocumentationDrift !== false);
+    const effectiveOptions: ScanOptions = { ...options, runDocumentationDrift: includeDrift };
+    const baseline = publicReport(scanFiles(files, effectiveOptions));
+    const model = typeof req.body?.model === "string" ? req.body.model : null;
+    const routingConfig = createRoutingConfig();
+    const routes = resolveAllStageRoutes(routingConfig).filter((route) => route.status === "routed");
+    const selectedSet = new Set(findingIds);
+    const scopedFindings = selectedSet.size > 0
+      ? baseline.findings.filter((f) => selectedSet.has(f.id))
+      : baseline.findings;
+    const created = startWorkflow({
+      projectId: typeof req.body?.projectId === "string" ? req.body.projectId : null,
+      projectName: typeof req.body?.projectName === "string" && req.body.projectName.trim() ? req.body.projectName.trim().slice(0, 120) : "Project",
+      taskSummary: selectedSet.size > 0 || driftIds.length > 0
+        ? `OpenCode repair for ${scopedFindings.length} selected finding(s) and ${driftIds.length} drift item(s)`
+        : "OpenSpec Fix All with local OpenCode agent",
+      findings: (scopedFindings.length ? scopedFindings : baseline.findings).map((f) => ({ id: f.id, ruleId: f.ruleId, title: f.title, severity: f.severity, file: f.file })),
+      routes,
+      routingConfig,
+      files,
+      scanOptions: effectiveOptions,
+    });
+    const runId = created.run.id;
+    answerBrainstorm(runId, "goal", "Fix blockers and warnings");
+    answerBrainstorm(runId, "scope", "All findings");
+    answerBrainstorm(runId, "drift", includeDrift ? "Yes - check and fix deterministic drift" : "No - leave documentation untouched");
+    answerBrainstorm(runId, "execute", "Apply safe fixes automatically");
+    answerBrainstorm(runId, "notes", "Skip");
+    const proposed = createProposal(runId);
+    decideProposal(runId, true, proposed.proposal!.fingerprint);
+    const finished = await runAgentExecute(runId, { model });
+    res.json({
+      run: finished,
+      events: runStore.getEvents(runId) ?? [],
+      files: finished.execution?.files ?? files,
+      report: finished.execution?.report ?? baseline,
+      diff: finished.execution?.diff ?? "",
+      verification: finished.execution?.verification ?? null,
+    });
   } catch (error) { next(error); }
 });
 
