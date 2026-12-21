@@ -92,4 +92,5 @@ Say this in your own language:
 - Live Ultra-fast request: HTTP 400 `MODEL_NOT_ALLOWED`.
 - Fixed Tasklight bundle: production build succeeds; health, API, and built page each return HTTP 200.
 - OpenSpec integration: `openspec validate --all --json` passes, `openspec lifecycle actions --json` resolves both hooks, `npm run openspec:verify -- --change add-openspec-integration` passes build + tests + strict validation, `npm run openspec:drift -- --change add-openspec-integration` reports zero drift, and the change is archived under `openspec/changes/archive/2026-12-21-add-openspec-integration/`.
+- Live Render OpenSpec smoke test: created a real change with OpenSpec 2.4.1, passed strict validation, executed to `all_done`, wrote passing `verification.json`, confirmed zero drift, and archived with delta specs merged.
 - Public repository: https://github.com/rendotzen/launchcheck
