@@ -8,6 +8,6 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 22.14.0
+        value: 22.20.0
       - key: FIREWORKS_API_KEY
         sync: false

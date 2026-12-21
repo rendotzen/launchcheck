@@ -1,9 +1,9 @@
 {
-  "name": "launchcheck",
+  "name": "spec-screen",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Pre-deployment doctor for AI-built apps.",
+  "description": "OpenSpec command center for real codebases.",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"tsx watch server/index.ts\"",
     "build": "tsc --noEmit && vite build && tsc -p tsconfig.server.json",
@@ -12,19 +12,26 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node tests/e2e/launchcheck.e2e.mjs",
     "test:unit": "vitest run",
-    "test:full": "npm run build && vitest run && npm run test:e2e",
-    "record:demo": "node scripts/record-demo.mjs"
+    "test:full": "npm run build && vitest run && npm run test:e2e && npm run test:repaired",
+    "test:repaired": "node tests/e2e/repaired-project.e2e.mjs",
+    "record:demo": "node scripts/record-demo.mjs",
+    "openspec:brainstorm": "node scripts/openspec-brainstorm.mjs",
+    "openspec:execute": "node scripts/openspec-execute.mjs",
+    "openspec:verify": "node scripts/openspec-verify.mjs",
+    "openspec:drift": "node scripts/openspec-drift.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.20.0"
   },
   "dependencies": {
+    "@fission-ai/openspec": "2.4.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "diff": "^9.0.0",
     "express": "^4.21.2",
     "jszip": "^3.10.2",
     "lucide-react": "^1.94.0",
+    "mermaid": "^13.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "yaml": "^2.9.1"

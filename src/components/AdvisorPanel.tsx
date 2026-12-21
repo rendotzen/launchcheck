@@ -19,16 +19,16 @@ function localBrief(report: ScanReport): AdvisorBrief {
       headline: report.counts.blockers + " blocker" + (report.counts.blockers === 1 ? "" : "s") + " still stand between this build and launch.",
       summary: "The deterministic preflight found issues that can stop the service from booting, serving the frontend, or reaching its API. Apply the supported fixes, then rerun every check.",
       priorities: report.findings.filter((f) => f.severity === "blocker").slice(0, 3).map((f) => ({ title: f.title, action: f.fixSummary, why: f.impact })),
-      model: { id: "local", label: "Local rules", vendor: "LaunchCheck" }, grounded: true,
+      model: { id: "local", label: "Local rules", vendor: "Spec Screen" }, grounded: true,
     };
   }
   return {
     headline: report.counts.warnings ? "Preflight is nearly clear." : "Preflight is clear. Verify the live path.",
-    summary: "Every deterministic check in the supported LaunchCheck rules passed. This is a configuration result, so confirm the live deploy, health endpoint, and one real API request before inviting users.",
+    summary: `${report.counts.warnings ? "Warnings remain in the static scan." : "The supported static checks passed."} Build, acceptance tests, runtime, and browser checks have not run. Changes remain unverified until those checks pass.`,
     priorities: report.findings.slice(0, 3).map((f) => ({ title: f.title, action: f.fixSummary, why: f.impact })).concat(
       report.findings.length ? [] : [{ title: "Smoke-test the deployed path", action: "Open the Render URL, load the page, and submit one task through the API.", why: "Static checks cannot prove runtime behavior in the hosting environment." }],
     ),
-    model: { id: "local", label: "Local rules", vendor: "LaunchCheck" }, grounded: true,
+    model: { id: "local", label: "Local rules", vendor: "Spec Screen" }, grounded: true,
   };
 }
 

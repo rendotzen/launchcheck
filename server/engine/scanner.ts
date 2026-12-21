@@ -1,6 +1,10 @@
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { Category, FileMap, Finding, PassedCheck, ScanReport, Severity } from "./types.js";
+import { generateArchitecture } from "./architecture.js";
+import { buildBrainstormItems } from "./brainstorm.js";
+import { checkDocumentationDrift, skippedDocumentationDrift } from "./docDrift.js";
+import { runDeploymentPreflight, skippedDeploymentPreflight } from "./preflight.js";
+import type { Category, FileMap, Finding, PassedCheck, ScanOptions, ScanReport, Severity } from "./types.js";
 
 interface PackageJson {
   name?: string;
@@ -55,7 +59,7 @@ function parseEnv(text: string): Array<{ key: string; value: string; raw: string
   return result;
 }
 
-export function scanFiles(input: FileMap): ScanReport {
+export function scanFiles(input: FileMap, options: ScanOptions = {}): ScanReport {
   const files: FileMap = Object.fromEntries(Object.entries(input).map(([file, content]) => [normalizeKey(file), content]));
   const findings: Finding[] = [];
   const passed: PassedCheck[] = [];
@@ -166,7 +170,7 @@ export function scanFiles(input: FileMap): ScanReport {
     findings.push({
       id: "RUNTIME_ENTRY:server", ruleId: "RUNTIME_ENTRY", title: "Production server entry could not be located", severity: "blocker", category: "runtime",
       file: renderEntry || "server/index.js", evidence: renderEntry ? `Entry "${renderEntry}" was not found in the bundle.` : "No conventional server entry was found.",
-      explanation: "LaunchCheck could not follow the production start command to a server file.", impact: "Port, health, and static-file checks cannot be verified.",
+      explanation: "Spec Screen could not follow the production start command to a server file.", impact: "Port, health, and static-file checks cannot be verified.",
       fixSummary: "Include the server entry or point startCommand at the real file.", autofix: false,
     });
   }
@@ -303,7 +307,7 @@ export function scanFiles(input: FileMap): ScanReport {
   if (referenced.size && missingEnv.length === 0) {
     passed.push({ id: "ENV_EXAMPLE", title: "Required environment variables are documented", category: "config", file: ".env.example" });
   } else if (missingEnv.length) {
-    const header = "# Added by LaunchCheck — fill in real values outside version control\n";
+    const header = "# Added by Spec Screen — fill in real values outside version control\n";
     const base = exampleRaw ?? header;
     const next = base.replace(/\s*$/, "\n") + missingEnv.map((key) => `${key}=`).join("\n") + "\n";
     findings.push({
@@ -342,12 +346,24 @@ export function scanFiles(input: FileMap): ScanReport {
   const ready = blockers === 0;
   const verdict: ScanReport["verdict"] = !ready ? "blocked" : warnings ? "almost" : "ready";
 
-  return {
+  const report: ScanReport = {
     ready, verdict, score, counts: { blockers, warnings, passed: passed.length }, findings, passed,
     files: Object.keys(files).sort(),
     stack: { frontend: hasReact && hasVite ? "React + Vite" : hasVite ? "Vite" : "Static web", backend: hasExpress ? "Express API" : serverPath ? "Node server" : "Not detected", target: renderService ? "Render" : "Render (blueprint missing)" },
     scannedAt: at,
+    deploymentPreflight: skippedDeploymentPreflight(),
+    documentationDrift: skippedDocumentationDrift(),
+    architecture: generateArchitecture(files, { stack: {
+      frontend: hasReact && hasVite ? "React + Vite" : hasVite ? "Vite" : "Static web",
+      backend: hasExpress ? "Express API" : serverPath ? "Node server" : "Not detected",
+      target: renderService ? "Render" : "Render (blueprint missing)",
+    }, findings }),
+    brainstormItems: [],
   };
+  if (options.runDeploymentPreflight === true) report.deploymentPreflight = runDeploymentPreflight({ ...report, files });
+  if (options.runDocumentationDrift === true) report.documentationDrift = checkDocumentationDrift(files, report.architecture.routes);
+  report.brainstormItems = buildBrainstormItems(report.findings, report.documentationDrift);
+  return report;
 }
 
 export function publicReport(report: ScanReport): ScanReport {

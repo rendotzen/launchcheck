@@ -1,0 +1,51 @@
+schema: spec-driven
+
+context: |
+  Spec Screen is a React + Vite + TypeScript frontend with an Express + TypeScript backend.
+  It embeds @fission-ai/openspec 2.4.1 and runs the real OpenSpec CLI for change creation,
+  strict validation, apply instructions, and archive. The UI renames OpenSpec explore to
+  Brainstorm and apply to Execute. Verification must be produced by the runner and recorded
+  as machine-readable evidence; agent claims and unchecked task boxes are not verification.
+
+rules:
+  proposal:
+    - State which verification evidence and documentation drift checks apply.
+    - Mention the OpenSpec lifecycle hooks used by the change.
+  tasks:
+    - Every tracked task must include a concrete verification method.
+    - Do not mark tasks complete until real commands or runner checks pass.
+  specs:
+    - Describe observable behavior with WHEN/THEN scenarios.
+
+operations:
+  apply:
+    guidance:
+      - Run `npm run openspec:verify -- --change <id>` and do not claim completion unless it exits 0.
+  archive:
+    guidance:
+      - Run `npm run openspec:drift -- --change <id>` and do not archive while drift remains.
+
+lifecycle:
+  actions:
+    verify-evidence:
+      title: Enforce verification evidence
+      description: Run build, tests, and OpenSpec validation; write a receipt with a matching bundle id.
+      instructions: |
+        Run `npm run openspec:verify -- --change <id>` from the project root.
+        The command must build the app, run the tests, validate the OpenSpec change,
+        and write openspec/changes/<id>/verification.json with status passed and a bundle id.
+        Do not mark tasks complete or claim success unless the command exits 0.
+    drift-gate:
+      title: Enforce documentation drift gate
+      description: Block archive while documentation and implemented routes differ.
+      instructions: |
+        Run `npm run openspec:drift -- --change <id>` from the project root.
+        If drift is reported, update the documentation or implementation and run the check again.
+        Do not archive until the command exits 0.
+  triggers:
+    - on: change.apply.completed
+      action: verify-evidence
+      mode: auto
+    - on: change.archive.before
+      action: drift-gate
+      mode: auto

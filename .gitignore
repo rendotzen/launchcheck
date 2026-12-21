@@ -9,5 +9,3 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
-!examples/tasklight/.env.production
-!examples/tasklight/.env.example

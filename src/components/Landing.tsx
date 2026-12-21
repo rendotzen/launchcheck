@@ -1,97 +1,135 @@
-import { ArrowRight, Check, CircleAlert, FolderUp, Play, ScanSearch, ShieldCheck, Sparkles, Upload, WandSparkles } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  FileDiff,
+  FolderGit2,
+  GitMerge,
+  Lightbulb,
+  Play,
+  ScanSearch,
+  ShieldCheck,
+  Sparkles,
+  Workflow,
+} from "lucide-react";
 
 interface Props {
-  onDemo: () => void;
-  onFolder: () => void;
-  onFiles: () => void;
+  onTryApp: () => void;
+  onConnect: () => void;
   loading: boolean;
 }
 
 const steps = [
-  { number: "01", title: "Inspect", copy: "Read the build scripts, Render blueprint, server entry, Vite config, and production environment.", icon: ScanSearch },
-  { number: "02", title: "Explain", copy: "Every finding points to a file, the exact evidence, and the deployment failure it causes.", icon: CircleAlert },
-  { number: "03", title: "Patch", copy: "Apply deterministic fixes for supported rules, or download the corrected project and unified diff.", icon: WandSparkles },
-  { number: "04", title: "Verify", copy: "Rerun the same checks on the patched files. The verdict changes only when the evidence does.", icon: Check },
+  {
+    number: "01",
+    title: "Map the project",
+    copy: "Read the source, architecture, documentation drift, and open scan findings — then keep watching connected folders and repos as they change.",
+    icon: ScanSearch,
+  },
+  {
+    number: "02",
+    title: "Brainstorm and propose",
+    copy: "Interview the user, capture intent, and turn it into an approval-bound proposal with scope, tasks, acceptance criteria, and a fingerprint.",
+    icon: Lightbulb,
+  },
+  {
+    number: "03",
+    title: "Execute and verify",
+    copy: "Apply approved deterministic fixes in memory, re-scan the bundle, and record exactly what static verification did — and did not — prove.",
+    icon: FileDiff,
+  },
+  {
+    number: "04",
+    title: "Merge and archive",
+    copy: "Track what is ready to integrate, close verified changes into the archive, and compare detailed analytics across every connected project.",
+    icon: GitMerge,
+  },
 ];
 
-export default function Landing({ onDemo, onFolder, onFiles, loading }: Props) {
+const previewCircles = [
+  { label: "Findings", count: 5, tone: "is-warning" },
+  { label: "Drift", count: 3, tone: "is-warning" },
+  { label: "Brainstorm", count: 2, tone: "is-info" },
+  { label: "Propose", count: 3, tone: "is-warning" },
+  { label: "Merge", count: 1, tone: "is-info" },
+  { label: "Archived", count: 2, tone: "is-success" },
+];
+
+export default function Landing({ onTryApp, onConnect, loading }: Props) {
   return (
     <div className="landing">
       <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-dot" /> Pre-deployment doctor for AI-built apps</div>
-          <h1>Your agent says it’s done.<br /><span>Can it actually ship?</span></h1>
-          <p className="hero-lead">LaunchCheck inspects the last mile between a working local demo and a successful deploy. It finds concrete blockers, explains the failure, and proves the fix.</p>
+          <div className="eyebrow"><span className="eyebrow-dot" /> OpenSpec command center for real codebases</div>
+          <h1>Every change.<br /><span>One clear screen.</span></h1>
+          <p className="hero-lead">Spec Screen maps your codebase, turns open work into brainstorm runs and proposals, and carries every change through execute, verify, drift, merge, and archive on one live board.</p>
           <div className="hero-actions">
-            <button className="btn btn-primary btn-large" onClick={onDemo} disabled={loading}>
+            <button className="btn btn-primary btn-large" onClick={onTryApp} disabled={loading}>
               {loading ? <span className="spinner" /> : <Play size={18} fill="currentColor" />}
-              {loading ? "Running preflight…" : "Scan the broken demo"}
+              {loading ? "Opening workspace…" : "Try app"}
               {!loading && <ArrowRight size={18} />}
             </button>
-            <button className="btn btn-secondary btn-large" onClick={onFolder} disabled={loading}><FolderUp size={18} /> Upload a project</button>
+            <button className="btn btn-secondary btn-large" onClick={onConnect} disabled={loading}><FolderGit2 size={18} /> Connect a project</button>
           </div>
           <div className="hero-notes">
-            <span><ShieldCheck size={16} /> Scanned in memory</span>
-            <span><Upload size={16} /> Source and config files</span>
-            <span><Check size={16} /> No repo access needed</span>
+            <span><Sparkles size={16} /> Tasklight demo included</span>
+            <span><Workflow size={16} /> Full OpenSpec workflow board</span>
+            <span><ShieldCheck size={16} /> Evidence stays attached</span>
           </div>
         </div>
 
-        <div className="hero-stage" aria-label="Illustration of a LaunchCheck report">
+        <div className="hero-stage" aria-label="Preview of the Spec Screen workspace">
           <div className="stage-glow stage-glow-one" />
           <div className="stage-glow stage-glow-two" />
-          <div className="launch-card">
+          <div className="launch-card spec-preview">
             <div className="launch-card-head">
               <div>
-                <div className="micro-label">PREFLIGHT REPORT</div>
-                <div className="launch-name">tasklight <span>/ production</span></div>
+                <div className="micro-label">PROJECT COMMAND CENTER</div>
+                <div className="launch-name">tasklight <span>/ live workspace</span></div>
               </div>
               <div className="window-dots"><i /><i /><i /></div>
             </div>
+
             <div className="launch-verdict-row">
-              <div className="mock-score"><span>27</span><small>/100</small></div>
+              <div className="spec-score"><span>41</span><small>/100</small></div>
               <div>
-                <div className="status-chip status-blocked"><span /> NOT READY</div>
-                <p>4 blockers between this build and a working launch.</p>
+                <div className="status-chip status-warning"><span /> OPEN WORK</div>
+                <p>No single verdict hides what is actually pending across the project.</p>
               </div>
             </div>
-            <div className="mock-findings">
-              <div className="mock-finding">
-                <div className="mock-icon mock-icon-red"><CircleAlert size={15} /></div>
-                <div><strong>No production start script</strong><code>package.json</code></div>
-                <span className="mock-tag">BLOCKER</span>
-              </div>
-              <div className="mock-finding">
-                <div className="mock-icon mock-icon-red"><CircleAlert size={15} /></div>
-                <div><strong>API URL compiled as localhost</strong><code>.env.production</code></div>
-                <span className="mock-tag">BLOCKER</span>
-              </div>
-              <div className="mock-finding">
-                <div className="mock-icon mock-icon-red"><CircleAlert size={15} /></div>
-                <div><strong>Server serves the wrong folder</strong><code>server/index.js</code></div>
-                <span className="mock-tag">BLOCKER</span>
-              </div>
+
+            <div className="preview-circles" aria-label="Open work summary">
+              {previewCircles.map((circle) => (
+                <div className={`preview-circle ${circle.tone}`} key={circle.label}>
+                  <strong>{circle.count}</strong>
+                  <span>{circle.label}</span>
+                </div>
+              ))}
             </div>
-            <div className="mock-ai-row">
-              <div className="mock-ai-icon"><Sparkles size={16} /></div>
-              <div><span>AI launch brief</span><strong>“The API can boot while visitors see a blank page.”</strong></div>
-              <div className="model-pip"><i /> STANDARD</div>
+
+            <div className="preview-board" aria-label="Kanban workflow preview">
+              <div className="preview-column"><span>BRAINSTORM</span><i style={{ width: "82%" }} /><i style={{ width: "64%" }} /></div>
+              <div className="preview-column"><span>PROPOSE</span><i style={{ width: "70%" }} /><i style={{ width: "86%" }} /></div>
+              <div className="preview-column"><span>EXECUTE</span><i style={{ width: "78%" }} /><i style={{ width: "56%" }} /></div>
+              <div className="preview-column"><span>VERIFY</span><i style={{ width: "72%" }} /><i style={{ width: "60%" }} /></div>
+              <div className="preview-column"><span>DRIFT</span><i style={{ width: "68%" }} /><i style={{ width: "58%" }} /></div>
+              <div className="preview-column"><span>ARCHIVED</span><i style={{ width: "66%" }} /><i style={{ width: "74%" }} /></div>
             </div>
+
             <div className="launch-card-foot">
-              <span><Check size={14} /> Deterministic verdict</span>
-              <span className="mock-action">Apply 5 safe fixes <ArrowRight size={14} /></span>
+              <span><Check size={14} /> Architecture, board, and evidence together</span>
+              <span className="mock-action">Open workspace <ArrowRight size={14} /></span>
             </div>
           </div>
-          <div className="floating-note note-one"><Check size={15} /> Evidence attached</div>
-          <div className="floating-note note-two"><WandSparkles size={15} /> Fix verified</div>
+          <div className="floating-note note-one"><Check size={15} /> Live watching</div>
+          <div className="floating-note note-two"><Lightbulb size={15} /> Brainstorm → Archive</div>
         </div>
       </section>
 
       <section className="how-section" id="how">
         <div className="section-intro">
-          <div className="eyebrow"><span className="eyebrow-dot" /> A real launch gate</div>
-          <h2>From “works on my machine”<br />to evidence it can ship.</h2>
-          <p>Rules decide what passes. Kimi and DeepSeek explain what matters. You leave with a safer bundle and a rerun that proves it.</p>
+          <div className="eyebrow"><span className="eyebrow-dot" /> One workflow, six clear stages</div>
+          <h2>Stop hiding pending work<br />behind one score.</h2>
+          <p>Spec Screen separates findings, drift, brainstorm runs, proposals, verification, merge readiness, and archived changes — then keeps every action attached to real project evidence.</p>
         </div>
         <div className="steps-grid">
           {steps.map(({ number, title, copy, icon: Icon }) => (
@@ -105,8 +143,8 @@ export default function Landing({ onDemo, onFolder, onFiles, loading }: Props) {
       </section>
 
       <section className="supported-strip">
-        <div><span className="micro-label">BUILT FOR THE HANDOFF</span><h3>React + Vite + Express <ArrowRight size={19} /> Render</h3></div>
-        <p>Eight focused checks. Five deterministic repairs. One honest readiness verdict.</p>
+        <div><span className="micro-label">OPENSPEC BOARD</span><h3>Brainstorm <ArrowRight size={19} /> Propose <ArrowRight size={19} /> Execute <ArrowRight size={19} /> Verify <ArrowRight size={19} /> Drift <ArrowRight size={19} /> Archived</h3></div>
+        <p>Try the included Tasklight demo, then connect a live folder, GitHub repository, or uploaded project.</p>
       </section>
     </div>
   );

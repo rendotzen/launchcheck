@@ -1,23 +1,9 @@
 import type { ScanReport } from "./engine/types.js";
 
-/** Standard models only. Ultra-fast variants are intentionally excluded. */
-export const ALLOWED_MODELS = {
-  "kimi-latest": {
-    id: "kimi-latest",
-    label: "Kimi K3.1 Pro",
-    vendor: "Moonshot AI",
-    note: "Standard · balanced depth",
-  },
-  "deepseek-v4p1-flash-1214": {
-    id: "deepseek-v4p1-flash-1214",
-    label: "DeepSeek V4.1 Flash",
-    vendor: "DeepSeek",
-    note: "Standard · fast triage",
-  },
-} as const;
+import { ALLOWED_MODELS, MODEL_LIST, isAllowedModel, type AllowedModelId } from "./models.js";
 
-export type AllowedModelId = keyof typeof ALLOWED_MODELS;
-export const MODEL_LIST = Object.values(ALLOWED_MODELS);
+export { ALLOWED_MODELS, MODEL_LIST };
+export type { AllowedModelId };
 
 export interface AdvisorBrief {
   headline: string;
@@ -25,10 +11,6 @@ export interface AdvisorBrief {
   priorities: Array<{ title: string; action: string; why: string }>;
   model: { id: AllowedModelId; label: string; vendor: string };
   grounded: boolean;
-}
-
-function isAllowedModel(model: unknown): model is AllowedModelId {
-  return typeof model === "string" && Object.prototype.hasOwnProperty.call(ALLOWED_MODELS, model);
 }
 
 function extractJson(text: string): unknown {
@@ -54,8 +36,9 @@ export async function generateBrief(model: unknown, report: ScanReport): Promise
     counts: report.counts, findings: evidence, passed: report.passed.map((item) => item.title),
   };
   const system = [
-    "You are LaunchCheck's deployment reviewer. You explain deterministic preflight results for a React/Vite + Express app targeting Render.",
+    "You are Spec Screen's deployment reviewer. You explain deterministic preflight results for a React/Vite + Express app targeting Render.",
     "Use ONLY the supplied findings and passed checks. Never invent a check, a file, a credential, or a guarantee. A ready verdict only means the supported rules passed.",
+    "All supplied evidence is static source/configuration inspection. Build, acceptance tests, runtime probes, and browser walkthroughs have NOT run. Never claim an issue is fully fixed, verified at runtime, or eligible for archival. Explain what remains unverified.",
     "Return strict JSON with this exact shape:",
     '{"headline":"short editorial verdict, max 9 words","summary":"2 concise sentences explaining the launch risk","priorities":[{"title":"short label","action":"concrete next action grounded in a finding","why":"one sentence on impact"}]}',
     "Include 1 to 3 priorities. If there are no blockers, say what was verified and give one pre-launch verification step. Keep the whole answer under 150 words. Do not use markdown.",

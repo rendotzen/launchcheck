@@ -163,5 +163,5 @@ export default defineConfig({ plugins: [react()] });
 `,
   ".env.production": "VITE_API_URL=http://localhost:3000\n",
   ".env.example": "VITE_API_URL=http://localhost:3000\n",
-  "README.md": "# Tasklight\n\nA tiny launch checklist used to demonstrate LaunchCheck. It intentionally contains deployment mistakes in this fixture.\n",
+  "README.md": "# Tasklight\n\nA tiny launch checklist used to demonstrate Spec Screen. It intentionally contains deployment mistakes in this fixture.\n",
 };
