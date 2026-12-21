@@ -111,6 +111,8 @@ const EVENT_LABELS: Record<string, string> = {
   "proposal.approved": "Proposal approved",
   "proposal.rejected": "Proposal rejected",
   "stage.started": "Stage started",
+  "iteration.started": "Iteration started",
+  "iteration.completed": "Iteration completed",
   "stage.completed": "Stage completed",
   "stage.failed": "Stage failed",
   "stage.retried": "Stage retried",
@@ -163,6 +165,8 @@ function eventDetail(event: RunnerEvent): string {
   if (event.type === "openspec.validated") return data.valid ? String(data.summary ?? "OpenSpec validation passed.") : `Validation failed · ${Array.isArray(data.issues) ? data.issues.length : 0} issue(s)`;
   if (event.type === "verification.evidence.recorded") return `${String(data.path ?? "verification.json")} · ${String(data.status ?? "unknown")} · bundle ${String(data.bundleId ?? "").slice(0, 12)}`;
   if (event.type === "openspec.archived") return `${String(data.archivedAs ?? "archived")} · ${data.specsUpdated ? "specs merged" : "specs not merged"} · ${String(data.relativePath ?? "")}`;
+  if (event.type === "iteration.started") return `Iteration ${String(data.iteration ?? "?")} of ${String(data.maxIterations ?? "?")}`;
+  if (event.type === "iteration.completed") return `Iteration ${String(data.iteration ?? "?")} ${String(data.status ?? "finished")} · ${String(data.applied ?? 0)} fixes · ${String(data.remainingAutofix ?? 0)} automatic findings remain · ${String(data.driftCount ?? 0)} drift`;
   if (event.type === "proposal.created") return `${String(data.title ?? "Proposal")} · ${String(data.taskCount ?? 0)} tasks · fingerprint ${String(data.fingerprint ?? "").slice(0, 10)}`;
   if (event.type === "drift.checked") return `${String(data.driftCount ?? 0)} drift item${Number(data.driftCount) === 1 ? "" : "s"} · ${String(data.summary ?? "")}`;
   if (typeof data.message === "string") return data.message;
@@ -252,6 +256,8 @@ function summaryFromRun(run: RunRecord): RunSummary {
         verificationStatus: run.execution.verification.status,
         applied: run.execution.applied.length,
         docChanges: run.execution.docChanges.length,
+        iterations: run.execution.iterations.length,
+        stopReason: run.execution.stopReason,
       }
       : null,
   };
@@ -454,7 +460,10 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
       const column = runColumn(summary);
       const title = summary.proposalTitle ?? `Brainstorm run ${summary.id.slice(4, 10)}`;
       const tags = ["Run", runStatusLabel(summary.status)];
-      if (summary.executionSummary) tags.push(summary.executionSummary.verificationStatus === "passed" ? "Static passed" : "Static blocked");
+      if (summary.executionSummary) {
+        tags.push(summary.executionSummary.verificationStatus === "passed" ? "Static passed" : "Static blocked");
+        if (summary.executionSummary.iterations > 1) tags.push(`${summary.executionSummary.iterations} iterations`);
+      }
       if ((summary.driftCount ?? 0) > 0) tags.push(`${summary.driftCount} drift`);
       const meta = [`ID ${summary.id.slice(4, 10)}`, `${summary.findings.length} finding${summary.findings.length === 1 ? "" : "s"}`];
       if (summary.score !== null) meta.push(`${summary.score}/100`);
@@ -628,7 +637,7 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
           {openspec.validation && <span><b>Validation</b> {openspec.validation.summary}</span>}
           {lifecycleActions.length > 0 && <span><b>Lifecycle hooks</b> {lifecycleActions.map((action) => <code key={action.id}>{action.id} · {action.mode}</code>)}</span>}
           {openspec.applyState && <span><b>Apply state</b> <code>{openspec.applyState}</code></span>}
-          {openspec.evidencePath && <span><b>Evidence</b> <code>{openspec.evidencePath}</code> · {openspec.evidence?.status ?? "missing"}</span>}
+          {openspec.evidencePath && <span><b>Evidence</b> <code>{openspec.evidencePath}</code> · {openspec.evidence?.status ?? "missing"}{openspec.evidence?.iterations ? ` · ${openspec.evidence.iterations} iteration${openspec.evidence.iterations === 1 ? "" : "s"}` : ""}</span>}
           {openspec.archive && <span><b>Archived</b> <code>{openspec.archive.relativePath}</code> · specs {openspec.archive.specsUpdated ? "merged" : "not merged"}</span>}
         </div>
         {openspec.validation && openspec.validation.issues.length > 0 && (
@@ -839,6 +848,23 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
                 </ul>
               </div>
             )}
+            <div className="execution-section iteration-section">
+              <div className="workflow-diff-head">
+                <h3>OpenSpec iterations ({execution.iterations.length}/{execution.maxIterations})</h3>
+                <span className="iteration-stop">Stop reason: {execution.stopReason.replace(/_/g, " ")}</span>
+              </div>
+              <ol className="iteration-list" aria-label="OpenSpec repair iterations">
+                {execution.iterations.map((item) => (
+                  <li key={item.iteration} className={`is-${item.status}`}>
+                    <span className="iteration-number">{item.iteration}</span>
+                    <div>
+                      <strong>Iteration {item.iteration} · {item.status === "passed" ? "Passed" : "Needs attention"}</strong>
+                      <small>{item.message} {item.applied.length ? `${item.applied.length} safe fix${item.applied.length === 1 ? "" : "es"}.` : "No source edit."} {item.driftCount === null ? "Drift not checked." : `${item.driftCount} drift item${item.driftCount === 1 ? "" : "s"}.`}</small>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
             {execution.remainingFindings.length > 0 && (
               <div className="execution-section">
                 <h3>Findings remaining after Execute</h3>
@@ -885,7 +911,7 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
               {execution.verification.status === "passed" ? <CheckCircle2 size={18} /> : <TriangleAlert size={18} />}
               <div>
                 <strong>{execution.verification.status === "passed" ? "Static verification passed" : "Static verification failed"}</strong>
-                <span>{execution.applied.length} safe fix{execution.applied.length === 1 ? "" : "es"} applied · {execution.docChanges.length} documentation update{execution.docChanges.length === 1 ? "" : "s"} · static score {execution.report.score}/100 · {execution.remainingFindings.length} finding{execution.remainingFindings.length === 1 ? "" : "s"} remain. Build, tests, runtime, and browser checks were not run.</span>
+                <span>{execution.applied.length} safe fix{execution.applied.length === 1 ? "" : "es"} applied across {execution.iterations.length} iteration{execution.iterations.length === 1 ? "" : "s"} · {execution.docChanges.length} documentation update{execution.docChanges.length === 1 ? "" : "s"} · static score {execution.report.score}/100 · {execution.remainingFindings.length} finding{execution.remainingFindings.length === 1 ? "" : "s"} remain. Build, tests, runtime, and browser checks were not run.</span>
               </div>
             </div>
             <div className="execution-section">
@@ -1096,13 +1122,14 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
             const Icon = column.icon;
             const columnCards = cards.filter((card) => card.column === column.id);
             const isFocused = focusColumn === column.id;
+            const displayLabel = column.id === "propose" && columnCards.length > 0 ? "Proposals" : column.label;
             return (
               <section key={column.id} id={column.focusId} className={`kanban-column is-${column.id} ${isFocused ? "is-focused" : ""}`} aria-labelledby={`kanban-${column.id}-title`}>
                 <header className="kanban-column-head">
                   <div className="kanban-column-heading">
                     <span className="kanban-column-icon"><Icon size={15} /></span>
                     <div>
-                      <h2 id={`kanban-${column.id}-title`}>{column.label}</h2>
+                      <h2 id={`kanban-${column.id}-title`}>{displayLabel}</h2>
                       <small>{column.kicker}</small>
                     </div>
                   </div>

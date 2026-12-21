@@ -8,7 +8,7 @@
 - **Track:** Indie
 - **Coding agent:** Codex
 - **Model category:** Open-weight models only
-- **Description:** Spec Screen runs the real Fission-AI OpenSpec workflow for connected codebases, enforces verification evidence and documentation drift gates, repairs supported deployment blockers, and separates static checks from runtime verification.
+- **Description:** Spec Screen runs the real Fission-AI OpenSpec workflow for connected codebases, iterates on supported repairs until checks pass or the configured limit is reached, enforces verification evidence and documentation drift gates, and separates static checks from runtime verification.
 - **Tags:** OpenSpec, React, Vite, TypeScript, Node.js, Express, Fireworks, Kimi K3.1 Pro, DeepSeek V4.1 Flash
 
 ## What did you build on?
@@ -84,7 +84,7 @@ Say this in your own language:
 
 ## Verification already completed
 
-- Current local suite: 84 unit/API tests, twelve Spec Screen browser flows (including Nexus key/model-drawer settings, older-catalog recovery, project alias/rename persistence, and the Brainstorm → Propose → Execute → Verify → Drift → Archive journey), and one repaired-Tasklight browser journey. Rerun `npm run test:full` before submission.
+- Current local suite: 90 unit/API tests, twelve Spec Screen browser flows (including Nexus key/model-drawer settings, older-catalog recovery, project alias/rename persistence, and the Brainstorm → Propose → Execute → Verify → Drift → Archive journey), and one repaired-Tasklight browser journey. Rerun `npm run test:full` before submission.
 - Production TypeScript and Vite build pass.
 - Live Render health check: HTTP 200 with `aiConfigured: true`.
 - Live DeepSeek V4.1 Flash brief: HTTP 200.
@@ -93,4 +93,5 @@ Say this in your own language:
 - Fixed Tasklight bundle: production build succeeds; health, API, and built page each return HTTP 200.
 - OpenSpec integration: `openspec validate --all --json` passes, `openspec lifecycle actions --json` resolves both hooks, `npm run openspec:verify -- --change add-openspec-integration` passes build + tests + strict validation, `npm run openspec:drift -- --change add-openspec-integration` reports zero drift, and the change is archived under `openspec/changes/archive/2026-12-21-add-openspec-integration/`.
 - Live Render OpenSpec smoke test: created a real change with OpenSpec 2.4.1, passed strict validation, executed to `all_done`, wrote passing `verification.json`, confirmed zero drift, and archived with delta specs merged.
+- Execute iteration loop: bounded by the configured Execute attempt limit (default 2, configurable 1–5), records every iteration in `verification.json` and the Workflow run drawer, and stops on pass, no progress, manual-only findings, OpenSpec block, or the limit. Pending proposal labels read **Proposals** on the board, Overview, Find and Fix, and Analytics.
 - Public repository: https://github.com/rendotzen/launchcheck

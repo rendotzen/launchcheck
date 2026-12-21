@@ -67,7 +67,7 @@ export default function OverviewView({ project, busyAction, liveStatus, liveChec
     { id: "scan", position: "tl", label: "Scan findings", count: report.findings.length, note: `${report.counts.blockers} ${blockerLabel} · ${report.counts.warnings} ${warningLabel}`, tone: scanTone, progress: passRate, action: () => onOpenView("scan"), actionLabel: "Open Find and Fix" },
     { id: "drift", position: "bl", label: "Drift", count: drift.status === "not_run" ? "—" : drift.driftCount, note: drift.status === "not_run" ? "Not run" : "Implementation vs docs", tone: driftTone, progress: driftProgress, action: () => onOpenWorkflowStage("drift"), actionLabel: "Open documentation drift" },
     { id: "brainstorm", position: "tm", label: "Brainstorm", count: brainstormItems.length, note: "Brainstorm pending", tone: brainstormItems.length ? "info" : "neutral", progress: report.brainstormItems.length ? (brainstormItems.length / brainstormTotal) * 100 : 0, action: () => onOpenWorkflowStage("brainstorm"), actionLabel: "Open brainstorm items" },
-    { id: "propose", position: "tr", label: "Propose", count: proposalItems.length, note: "Proposals pending", tone: proposalItems.length ? "warning" : "neutral", progress: report.brainstormItems.length ? (proposalItems.length / brainstormTotal) * 100 : 0, action: () => onOpenWorkflowStage("propose"), actionLabel: "Open pending proposals" },
+    { id: "propose", position: "tr", label: proposalItems.length > 0 ? "Proposals" : "Propose", count: proposalItems.length, note: proposalItems.length > 0 ? "Pending proposals" : "No proposals pending", tone: proposalItems.length ? "warning" : "neutral", progress: report.brainstormItems.length ? (proposalItems.length / brainstormTotal) * 100 : 0, action: () => onOpenWorkflowStage("propose"), actionLabel: "Open pending proposals" },
     { id: "merge", position: "bm", label: "Merge pending", count: pendingMergeCount, note: pendingMergeCount ? "Ready to integrate" : "Nothing waiting", tone: pendingMergeCount ? "warning" : "success", progress: 100, action: () => onOpenWorkflowStage("verify"), actionLabel: "Open pending merges" },
     { id: "archive", position: "br", label: "Archived", count: archivedCount, note: archivedCount ? "Changes archived" : "Nothing archived", tone: archivedCount ? "success" : "neutral", progress: archivedCount ? 100 : 0, action: () => onOpenWorkflowStage("archive"), actionLabel: "Open archived changes" },
   ];
@@ -158,7 +158,7 @@ export default function OverviewView({ project, busyAction, liveStatus, liveChec
               <label className={`overview-check-card is-brainstorm ${project.showBrainstorm ? "is-passed" : "is-not_run"}`}>
                 <input type="checkbox" aria-label="Show brainstormed items" checked={project.showBrainstorm} onChange={(event) => onToggleBrainstorm(event.target.checked)} />
                 <span className="overview-check-icon"><Lightbulb size={18} /></span>
-                <span className="overview-check-copy"><strong>Brainstormed items</strong><small>Show Brainstorm and Propose prompts derived from current findings and drift items.</small></span>
+                <span className="overview-check-copy"><strong>Brainstormed items</strong><small>Show Brainstorm prompts and Proposals derived from current findings and drift items.</small></span>
                 <span className={`overview-check-status ${project.showBrainstorm ? "is-passed" : "is-not_run"}`}>{project.showBrainstorm ? `${report.brainstormItems.length} items` : "Hidden"}</span>
               </label>
             </div>
@@ -199,7 +199,7 @@ export default function OverviewView({ project, busyAction, liveStatus, liveChec
 
             {project.showBrainstorm && (
               <div className="brainstorm-block" aria-label="Brainstormed items">
-                <div className="result-block-head"><strong>Brainstormed items</strong><span>Open ideas in Brainstorm or Propose phase · derived from the current bundle</span><button type="button" className="text-button" onClick={() => onOpenView("workflow")}>Open workflow <ArrowRight size={13} /></button></div>
+                <div className="result-block-head"><strong>Brainstormed items</strong><span>Open ideas in Brainstorm or Proposals phase · derived from the current bundle</span><button type="button" className="text-button" onClick={() => onOpenView("workflow")}>Open workflow <ArrowRight size={13} /></button></div>
                 {report.brainstormItems.length === 0 ? (
                   <div className="drift-clear"><CircleDashed size={17} /><span>No brainstorm items yet. Add findings or run documentation drift to populate them.</span></div>
                 ) : (
@@ -207,7 +207,7 @@ export default function OverviewView({ project, busyAction, liveStatus, liveChec
                     {report.brainstormItems.map((item) => (
                       <article className="brainstorm-item" key={item.id}>
                         <div className="brainstorm-item-top">
-                          <span className={`brainstorm-stage is-${brainstormBucket(String(item.stage)) === "propose" ? "propose" : "brainstorm"}`}>{brainstormBucket(String(item.stage)) === "propose" ? "Propose" : "Brainstorm"}</span>
+                          <span className={`brainstorm-stage is-${brainstormBucket(String(item.stage)) === "propose" ? "propose" : "brainstorm"}`}>{brainstormBucket(String(item.stage)) === "propose" ? "Proposals" : "Brainstorm"}</span>
                           {item.file && <code>{item.file}</code>}
                         </div>
                         <strong>{item.title}</strong>

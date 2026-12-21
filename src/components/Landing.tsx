@@ -49,7 +49,7 @@ const previewCircles = [
   { label: "Findings", count: 5, tone: "is-warning" },
   { label: "Drift", count: 3, tone: "is-warning" },
   { label: "Brainstorm", count: 2, tone: "is-info" },
-  { label: "Propose", count: 3, tone: "is-warning" },
+  { label: "Proposals", count: 3, tone: "is-warning" },
   { label: "Merge", count: 1, tone: "is-info" },
   { label: "Archived", count: 2, tone: "is-success" },
 ];

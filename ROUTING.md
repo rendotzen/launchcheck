@@ -58,12 +58,8 @@ Archive unlocks from there.
   criteria, tasks, files, and a SHA-256 fingerprint.
   `POST /api/runs/:id/proposal/decision` approves or rejects it only when the
   supplied fingerprint matches the current proposal.
-- **Deterministic execution:** `POST /api/runs/:id/execute` requires an approved
-  proposal, applies only the in-scope safe fixes to the in-memory bundle,
-  optionally appends undocumented endpoints to the README (or creates a missing
-  README), re-scans, writes `verification.json` in the isolated OpenSpec workspace,
-  and records a static verification receipt. Execute never modifies the original
-  project files on disk; it writes only the run's isolated temporary workspace.
+- **Deterministic execution with bounded iteration:** `POST /api/runs/:id/execute` requires an approved proposal and runs the OpenSpec repair loop up to `routingConfig.stages.execute.maxAttempts` iterations (default 2, maximum 5). Each iteration applies only the remaining in-scope safe fixes, optionally updates README drift, re-scans, marks OpenSpec tasks only after checks pass, and rewrites `verification.json`. The loop stops on pass, no progress, manual-only findings, OpenSpec block, or the limit. Execute never modifies the original project files on disk; it writes only the run's isolated temporary workspace.
+- **Pending proposal wording:** the Workflow column, Overview circle, Find and Fix group, and Analytics queue show **Proposals** when proposals are pending, and fall back to **Propose** when none are pending. The routing stage remains **Propose**.
 - **Archive gate:** `POST /api/runs/:id/archive` succeeds only after Execute has
   produced passing verification evidence for the current bundle, OpenSpec tasks
   are complete, and the final documentation drift check is zero. It then calls
@@ -149,6 +145,7 @@ Events are server-generated and include `schemaVersion`, `id`, `runId`, `seq`,
 
 - `run.queued`, `routing.resolved`, `run.started`
 - `openspec.change.created`, `openspec.validated`
+- `iteration.started`, `iteration.completed`
 - `brainstorm.question`, `brainstorm.answered`, `brainstorm.completed`
 - `proposal.created`, `proposal.approved`, `proposal.rejected`
 - `stage.started`, `stage.completed`, `stage.failed`, `stage.retried`

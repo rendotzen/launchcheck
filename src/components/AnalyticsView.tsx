@@ -128,7 +128,7 @@ export default function AnalyticsView({ projects, initialProjectId, archivedByPr
         <article className="metric-card card"><span className="metric-icon"><BarChart3 size={18} /></span><div className="micro-label">READINESS SCORE</div><strong>{report.score}<small>/100</small></strong><p>{verdictText(report.verdict)}</p></article>
         <article className="metric-card card"><span className="metric-icon"><ShieldCheck size={18} /></span><div className="micro-label">STATIC PASS RATE</div><strong>{passRate}<small>%</small></strong><p>{report.counts.passed} passed · {report.findings.length} open</p></article>
         <article className="metric-card card"><span className="metric-icon"><FileCode2 size={18} /></span><div className="micro-label">FILES MAPPED</div><strong>{report.files.length}</strong><p>{report.architecture.routes.length} routes · {report.stack.frontend}</p></article>
-        <article className="metric-card card"><span className="metric-icon"><Sparkles size={18} /></span><div className="micro-label">WORKFLOW ITEMS</div><strong>{report.brainstormItems.length}</strong><p>{proposalItems.length} propose · {brainstormItems.length} brainstorm</p></article>
+        <article className="metric-card card"><span className="metric-icon"><Sparkles size={18} /></span><div className="micro-label">WORKFLOW ITEMS</div><strong>{report.brainstormItems.length}</strong><p>{proposalItems.length} proposals · {brainstormItems.length} brainstorm</p></article>
       </div>
 
       <div className="analytics-grid">
@@ -175,7 +175,7 @@ export default function AnalyticsView({ projects, initialProjectId, archivedByPr
             <div><span>Scan findings</span><strong>{report.findings.length}</strong><i><b style={{ width: `${passRate}%` }} /></i></div>
             <div><span>Documentation drift</span><strong>{drift.status === "not_run" ? "—" : drift.driftCount}</strong><i><b style={{ width: `${drift.status === "not_run" ? 0 : Math.min(100, drift.driftCount * 20)}%` }} /></i></div>
             <div><span>Brainstorm</span><strong>{brainstormItems.length}</strong><i><b style={{ width: `${report.brainstormItems.length ? (brainstormItems.length / report.brainstormItems.length) * 100 : 0}%` }} /></i></div>
-            <div><span>Propose</span><strong>{proposalItems.length}</strong><i><b style={{ width: `${report.brainstormItems.length ? (proposalItems.length / report.brainstormItems.length) * 100 : 0}%` }} /></i></div>
+            <div><span>{proposalItems.length > 0 ? "Proposals" : "Propose"}</span><strong>{proposalItems.length}</strong><i><b style={{ width: `${report.brainstormItems.length ? (proposalItems.length / report.brainstormItems.length) * 100 : 0}%` }} /></i></div>
             <div className={pendingMerges ? "is-warning" : ""}><span>Merge pending</span><strong>{pendingMerges}</strong><i><b style={{ width: `${pendingMerges ? 100 : 0}%` }} /></i></div>
             <div className={archivedRuns ? "is-success" : ""}><span>Archived runs</span><strong>{archivedRuns}</strong><i><b style={{ width: `${archivedRuns ? 100 : 0}%` }} /></i></div>
           </div>
@@ -226,14 +226,14 @@ export default function AnalyticsView({ projects, initialProjectId, archivedByPr
         </section>
 
         <section className="analytics-card card analytics-workflow-card" aria-labelledby="workflow-detail-title">
-          <div className="analytics-card-head"><div><div className="micro-label">WORKFLOW DETAIL</div><h2 id="workflow-detail-title">Brainstorm and Propose queues</h2></div><Sparkles size={18} /></div>
+          <div className="analytics-card-head"><div><div className="micro-label">WORKFLOW DETAIL</div><h2 id="workflow-detail-title">Brainstorm and Proposals queues</h2></div><Sparkles size={18} /></div>
           <div className="analytics-workflow-columns">
             <div>
               <div className="analytics-subhead"><span className="brainstorm-stage is-brainstorm">Brainstorm</span><strong>{brainstormItems.length}</strong></div>
               {brainstormItems.length === 0 ? <p className="analytics-empty-copy">No brainstorm items are pending.</p> : <ul className="analytics-item-list" tabIndex={0}>{brainstormItems.map((item) => <li key={item.id}><strong>{item.title}</strong><span>{item.summary}</span></li>)}</ul>}
             </div>
             <div>
-              <div className="analytics-subhead"><span className="brainstorm-stage is-propose">Propose</span><strong>{proposalItems.length}</strong></div>
+              <div className="analytics-subhead"><span className="brainstorm-stage is-propose">{proposalItems.length > 0 ? "Proposals" : "Propose"}</span><strong>{proposalItems.length}</strong></div>
               {proposalItems.length === 0 ? <p className="analytics-empty-copy">No proposals are pending.</p> : <ul className="analytics-item-list" tabIndex={0}>{proposalItems.map((item) => <li key={item.id}><strong>{item.title}</strong><span>{item.summary}</span></li>)}</ul>}
             </div>
           </div>

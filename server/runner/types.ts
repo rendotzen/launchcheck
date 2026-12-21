@@ -81,6 +81,25 @@ export interface Proposal {
   approval: { status: "pending" | "approved" | "rejected"; decidedAt: string | null };
 }
 
+export interface ExecutionIteration {
+  iteration: number;
+  startedAt: string;
+  completedAt: string;
+  status: "passed" | "failed";
+  applied: AppliedFix[];
+  docChanges: Array<{ file: string; title: string; endpoints: string[] }>;
+  remainingFindings: RunFinding[];
+  remainingAutofix: number;
+  remainingManual: number;
+  remainingFixableDrift: number;
+  driftCount: number | null;
+  openspecValid: boolean;
+  applyState: string;
+  bundleId: string;
+  evidencePath: string;
+  message: string;
+}
+
 export interface ExecutionResult {
   executedAt: string;
   applied: AppliedFix[];
@@ -93,6 +112,9 @@ export interface ExecutionResult {
   drift: DocumentationDriftReport | null;
   openspecValidation: OpenSpecValidationReport | null;
   verificationEvidencePath: string | null;
+  iterations: ExecutionIteration[];
+  maxIterations: number;
+  stopReason: string;
 }
 
 export interface ArchiveRecord {
@@ -145,5 +167,5 @@ export interface RunSummary {
   openspecChangeId: string | null;
   openspecValidated: boolean;
   openspecArchivedAs: string | null;
-  executionSummary: { verificationStatus: FixVerification["status"]; applied: number; docChanges: number } | null;
+  executionSummary: { verificationStatus: FixVerification["status"]; applied: number; docChanges: number; iterations: number; stopReason: string | null } | null;
 }

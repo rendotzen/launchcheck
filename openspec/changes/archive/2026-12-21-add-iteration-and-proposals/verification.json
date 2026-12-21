@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "runner": "spec-screen-openspec-verify",
+  "framework": "Fission-AI/OpenSpec",
+  "changeId": "add-iteration-and-proposals",
+  "status": "passed",
+  "checkedAt": "2026-12-21T00:48:05.212Z",
+  "bundleId": "45629bc5d1d3d9cb3d2cacd481f51a0b6daa69dcda5f449eb5b8da663487d7bc",
+  "openspecValid": true,
+  "checks": [
+    {
+      "command": "npm run build",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 2595,
+      "outputTail": "dist/assets/dist-Bos9hDxn.js                                     56.99 kB │ gzip:  19.13 kB\ndist/assets/dist-DNf7Sx4K.js                                     57.53 kB │ gzip:  19.18 kB\ndist/assets/dist-COuxLiOf.js                                     67.23 kB │ gzip:  23.83 kB\ndist/assets/dist-DnByY_3O.js                                     77.07 kB │ gzip:  24.56 kB\ndist/assets/jszip.min-AmfqD_Fm.js                                95.86 kB │ gzip:  28.46 kB\ndist/assets/dist-BgElTQ5F.js                                    137.71 kB │ gzip:  48.12 kB\ndist/assets/dist-DE2mVG9K.js                                    149.45 kB │ gzip:  49.03 kB\ndist/assets/swimlane-ivWgvrtK.js                                152.11 kB │ gzip:  52.09 kB\ndist/assets/dist-DsBlUpMh.js                                    286.81 kB │ gzip: 105.80 kB\ndist/assets/index-DFa-DSZG.js                                   411.74 kB │ gzip: 118.41 kB\n\n✓ built in 1.29s"
+    },
+    {
+      "command": "npm test",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 14167,
+      "outputTail": "> spec-screen@1.0.0 test\n> vitest run\n\n\n RUN  v5.1.2 /home/renslinux/Documents/Codex/2026-12-20/ba/outputs/launchcheck\n\n\n Test Files  14 passed (14)\n      Tests  90 passed (90)\n   Start at  06:17:50\n   Duration  13.29s (tests 91%, import 7%, transform 2%, worker 1%)"
+    },
+    {
+      "command": "openspec validate --all --json && openspec validate --archived --json",
+      "status": "passed",
+      "exitCode": 0,
+      "outputTail": "        \"items\": 2,\n        \"passed\": 2,\n        \"failed\": 0\n      }\n    }\n  },\n  \"version\": \"1.0\",\n  \"root\": {\n    \"path\": \"/home/renslinux/Documents/Codex/2026-12-20/ba/outputs/launchcheck\",\n    \"source\": \"nearest\"\n  }\n}"
+    }
+  ]
+}

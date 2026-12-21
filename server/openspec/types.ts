@@ -47,6 +47,22 @@ export interface OpenSpecEvidenceCheck {
   detail: string;
 }
 
+export interface OpenSpecIterationEvidence {
+  iteration: number;
+  status: "passed" | "failed";
+  applied: number;
+  docChanges: number;
+  remainingFindings: number;
+  remainingAutofix: number;
+  remainingFixableDrift: number;
+  driftCount: number | null;
+  openspecValid: boolean;
+  applyState: string;
+  bundleId: string;
+  checkedAt: string;
+  message: string;
+}
+
 export interface OpenSpecVerificationEvidence {
   schemaVersion: 1;
   runner: "spec-screen-openspec-runner";
@@ -56,6 +72,9 @@ export interface OpenSpecVerificationEvidence {
   status: "passed" | "failed";
   checkedAt: string;
   bundleId: string;
+  iteration: number;
+  maxIterations: number;
+  iterations: OpenSpecIterationEvidence[];
   openspecValid: boolean;
   applyState: string;
   lifecycleHooks: string[];
@@ -86,6 +105,8 @@ export interface OpenSpecRunState {
     status: "passed" | "failed" | "missing";
     bundleId: string | null;
     checkedAt: string | null;
+    iterations?: number;
+    stopReason?: string | null;
   } | null;
   archive: OpenSpecArchiveRecord | null;
 }

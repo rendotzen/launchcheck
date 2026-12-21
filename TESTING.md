@@ -8,10 +8,10 @@ Run the complete suite from the repository root:
 npm run test:full
 ```
 
-This command builds the frontend and server, runs 84 unit/API tests, and then runs twelve Spec Screen Chrome browser tests and one real repaired-Tasklight browser test.
+This command builds the frontend and server, runs 90 unit/API tests, and then runs twelve Spec Screen Chrome browser tests and one real repaired-Tasklight browser test.
 
 ```bash
-npm test          # 84 scanner, architecture, doc-drift, routing, preflight, import, workflow, runner, Nexus, OpenSpec, and API tests
+npm test          # 90 scanner, architecture, doc-drift, routing, preflight, import, workflow, runner, Nexus, OpenSpec, and API tests
 npm run test:e2e  # project sidebar, tabs, Mermaid, checks, routing, workflow interview-to-archive, mobile, stale-response, and axe scans
 npm run test:repaired # trusted Tasklight: install, build, startup, API, and browser journey
 npm run build     # TypeScript, Vite, and server compilation
@@ -35,7 +35,9 @@ Coverage currently includes:
 - Brainstorm interviews the user, adds adaptive follow-ups for custom goal or scope, and completes only after every question is answered or skipped.
 - Each workflow run creates a real Fission-AI OpenSpec change in an isolated workspace; Propose writes `proposal.md`, a delta spec, `design.md`, and `tasks.md`, and strict OpenSpec validation must pass before approval.
 - Propose builds scoped acceptance criteria and tasks from the brainstorm notes; approval is bound to the proposal fingerprint and OpenSpec change id.
-- Execute loads `openspec instructions apply`, applies only in-scope safe fixes, updates undocumented README endpoints, marks OpenSpec tasks complete only after checks pass, writes `verification.json` with the exact bundle id, and records a static-only verification receipt.
+- Execute loads `openspec instructions apply`, runs a bounded OpenSpec iteration loop (default 2, maximum 5 attempts), applies remaining in-scope safe fixes, updates undocumented README endpoints, marks OpenSpec tasks complete only after checks pass, writes `verification.json` with the exact bundle id and iteration history, and records a static-only verification receipt.
+- Iteration policy stops on a pass, no progress, manual-only findings, OpenSpec block, or the configured limit; every iteration emits `iteration.started` and `iteration.completed` and appears in the run drawer.
+- Pending proposals are labelled **Proposals** on the Workflow board, Overview circle, Find and Fix group, and Analytics queue; **Propose** remains the routing stage name.
 - Archive stays locked until Execute passes static/OpenSpec verification, verification evidence matches the current bundle, OpenSpec apply state is `all_done`, and final documentation drift is zero; propose-only runs cannot archive.
 - Archive calls the real `openspec archive` command and records the archived path and spec-merge totals.
 - Drift can run independently at any time, validates the OpenSpec change, and reports undocumented endpoints; Archive blocks on any remaining drift.
@@ -52,7 +54,7 @@ Coverage currently includes:
 - Projects can be added from local folder paths, GitHub repos/profiles, uploaded files, or the demo, and switched from the sidebar.
 - Folder import is limited to local loopback requests; real `.env` files are skipped and secret-like values are redacted.
 - GitHub intake accepts only GitHub URLs and lists public profile repositories for selection.
-- Workflow runs emit real events (`run.queued`, `routing.resolved`, `openspec.change.created`, `openspec.validated`, `brainstorm.question`, `brainstorm.answered`, `brainstorm.completed`, `proposal.created`, `proposal.approved`, `verification.evidence.recorded`, `verification.passed`, `drift.checked`, `openspec.archived`, `run.archived`, `run.completed`); SSE reconnect replays later sequence numbers.
+- Workflow runs emit real events (`run.queued`, `routing.resolved`, `openspec.change.created`, `openspec.validated`, `iteration.started`, `iteration.completed`, `brainstorm.question`, `brainstorm.answered`, `brainstorm.completed`, `proposal.created`, `proposal.approved`, `verification.evidence.recorded`, `verification.passed`, `drift.checked`, `openspec.archived`, `run.archived`, `run.completed`); SSE reconnect replays later sequence numbers.
 - Sanitized Nexus capability output never includes email, account IDs, API keys, or credential references.
 - Traversal paths, null bytes, binary content, oversized files, oversized bundles, and more than 120 files are rejected.
 - Unknown API routes return 404.

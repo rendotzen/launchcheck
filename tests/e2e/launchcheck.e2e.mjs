@@ -106,7 +106,7 @@ test("desktop project overview, Find and Fix, AI fallback, fixes, downloads, and
     assert.match(matrixText, /Scan findings/);
     assert.match(matrixText, /Drift/);
     assert.match(matrixText, /Brainstorm/);
-    assert.match(matrixText, /Propose/);
+    assert.match(matrixText, /Proposals/);
     assert.match(matrixText, /Merge pending/);
     assert.match(matrixText, /Archived/);
     const dashboardText = await page.locator(".overview-dashboard").textContent();
@@ -127,7 +127,7 @@ test("desktop project overview, Find and Fix, AI fallback, fixes, downloads, and
 
     await page.getByRole("button", { name: "Open pending proposals" }).click();
     assert.equal(await page.getByRole("tab", { name: "Workflow" }).getAttribute("aria-selected"), "true");
-    await page.locator(".kanban-column.is-focused", { hasText: "Propose" }).waitFor();
+    await page.locator(".kanban-column.is-focused", { hasText: "Proposals" }).waitFor();
     await page.getByRole("tab", { name: "Overview" }).click();
 
     await page.getByRole("button", { name: "Collapse project sidebar" }).click();
@@ -247,7 +247,7 @@ test("overview runs preflight, drift, and brainstorm checks; settings owns routi
     const brainstormCount = await page.locator(".brainstorm-item").count();
     assert.ok(brainstormCount >= 5, `expected brainstorm items, received ${brainstormCount}`);
     assert.match(await page.locator(".brainstorm-block").textContent(), /Brainstorm/);
-    assert.match(await page.locator(".brainstorm-block").textContent(), /Propose/);
+    assert.match(await page.locator(".brainstorm-block").textContent(), /Proposals/);
     await axeScan(page, "overview checks and brainstorm");
 
     await page.getByRole("tab", { name: "Settings" }).click();
@@ -668,7 +668,7 @@ test("Find and Fix lists grouped scan items and fixes a mixed selection in one c
     await page.getByRole("tab", { name: "Find and Fix" }).click();
     await page.locator(".fix-queue").waitFor();
 
-    for (const heading of ["Scan findings", "Brainstorm", "Propose", "Drift", "Merge pending", "Archived"]) {
+    for (const heading of ["Scan findings", "Brainstorm", "Proposals", "Drift", "Merge pending", "Archived"]) {
       assert.equal(await page.locator(".fix-group").filter({ hasText: heading }).count(), 1, `expected the ${heading} group`);
     }
 
@@ -704,7 +704,7 @@ test("workflow runs the brainstorm interview, propose, execute, verify, drift, a
     await page.locator(".workflow-view").waitFor();
     assert.deepEqual(
       await page.locator(".kanban-column-heading h2").allTextContents(),
-      ["Brainstorm", "Propose", "Execute", "Verify", "Drift", "Archived"],
+      ["Brainstorm", "Proposals", "Execute", "Verify", "Drift", "Archived"],
       "the board should show the full OpenSpec workflow from Brainstorm to Archived",
     );
     assert.equal(await page.locator(".workflow-view").textContent().then((text) => /explore/i.test(text)), false, "the workflow UI must say Brainstorm, never Explore");
@@ -756,6 +756,8 @@ test("workflow runs the brainstorm interview, propose, execute, verify, drift, a
     await page.locator(".openspec-run-card", { hasText: "verification.json" }).waitFor();
     assert.match(await page.locator(".openspec-run-card").textContent(), /verify-evidence/);
     assert.match(await page.locator(".openspec-run-card").textContent(), /Apply state/);
+    assert.match(await page.locator(".iteration-list").textContent(), /Iteration 1 · Passed/);
+    assert.match(await page.locator(".iteration-section").textContent(), /OpenSpec iterations \(1\/2\)/);
     await page.getByRole("tab", { name: "Overview" }).click();
     await page.locator(".matrix-node", { hasText: "Merge pending" }).filter({ hasText: "1" }).waitFor({ timeout: 2_500 });
     await page.getByRole("tab", { name: "Workflow" }).click();

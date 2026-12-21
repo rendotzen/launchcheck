@@ -186,8 +186,8 @@ export default function FindFixView(props: Props) {
       },
       {
         id: "propose",
-        label: "Propose",
-        kicker: "Planned changes",
+        label: proposeItems.length > 0 ? "Proposals" : "Propose",
+        kicker: proposeItems.length > 0 ? "Pending proposals" : "Planned changes",
         icon: FileDiff,
         empty: "No proposal items yet.",
         items: proposeItems.map((item) => ideaItem(item, "propose")),

@@ -126,6 +126,9 @@ describe("end-to-end workflow engine", () => {
     expect(executed.openspec?.validation?.valid).toBe(true);
     expect(executed.openspec?.applyState).toBe("all_done");
     expect(executed.openspec?.evidence?.status).toBe("passed");
+    expect(executed.execution?.maxIterations).toBe(2);
+    expect(executed.execution?.iterations).toHaveLength(1);
+    expect(executed.execution?.stopReason).toBe("passed");
     expect(executed.execution?.diff).toContain("process.env.PORT || 3000");
     expect(executed.execution?.files["README.md"]).toContain("## API endpoints");
 
@@ -156,6 +159,8 @@ describe("end-to-end workflow engine", () => {
     expect(executed.status).toBe("failed");
     expect(executed.execution?.applied).toHaveLength(0);
     expect(executed.execution?.verification.canArchive).toBe(false);
+    expect(executed.execution?.stopReason).toBe("propose_only");
+    expect(executed.execution?.iterations).toHaveLength(1);
     expect(() => archiveRun(run.id)).toThrow(/did not pass/i);
   });
 

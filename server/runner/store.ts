@@ -123,6 +123,8 @@ export class RunStore {
             verificationStatus: run.execution.verification.status,
             applied: run.execution.applied.length,
             docChanges: run.execution.docChanges.length,
+            iterations: run.execution.iterations.length,
+            stopReason: run.execution.stopReason,
           }
           : null,
       }));

@@ -28,6 +28,7 @@ import type {
   BrainstormNotes,
   BrainstormQuestion,
   BrainstormState,
+  ExecutionIteration,
   ExecutionResult,
   Proposal,
   ProposalScope,
@@ -488,6 +489,32 @@ function buildDiff(original: FileMap, next: FileMap): string {
   return changedFiles.map((file) => createTwoFilesPatch(`a/${file}`, `b/${file}`, original[file] ?? "", next[file] ?? "", "", "", { context: 2 })).join("\n");
 }
 
+export interface IterationDecisionInput {
+  iteration: number;
+  maxIterations: number;
+  passed: boolean;
+  autoApply: boolean;
+  remainingAutofix: number;
+  remainingFixableDrift: number;
+  manualRemaining: number;
+  openspecOk: boolean;
+  madeProgress: boolean;
+}
+
+/** Decides whether the Execute loop should run another OpenSpec repair iteration. */
+export function decideNextIteration(input: IterationDecisionInput): { continue: boolean; stopReason: string } {
+  if (input.passed) return { continue: false, stopReason: "passed" };
+  if (!input.autoApply) return { continue: false, stopReason: "propose_only" };
+  if (input.remainingAutofix === 0 && input.remainingFixableDrift === 0) {
+    if (input.manualRemaining > 0) return { continue: false, stopReason: "manual_findings" };
+    if (!input.openspecOk) return { continue: false, stopReason: "openspec_blocked" };
+    return { continue: false, stopReason: "blocked" };
+  }
+  if (!input.madeProgress) return { continue: false, stopReason: "no_progress" };
+  if (input.iteration >= input.maxIterations) return { continue: false, stopReason: "max_iterations" };
+  return { continue: true, stopReason: "retry" };
+}
+
 export function executeProposal(runId: string): RunRecord {
   const run = requireRun(runId);
   if (!run.proposal) throw httpError("Create and approve a proposal before executing.", 409, "PROPOSAL_REQUIRED");
@@ -505,161 +532,321 @@ export function executeProposal(runId: string): RunRecord {
   const scope = run.proposal.scope;
   const originalFiles = { ...run.files };
   let files: FileMap = { ...run.files };
-  const applied: AppliedFix[] = [];
-  let docChanges: ExecutionResult["docChanges"] = [];
+  const allApplied: AppliedFix[] = [];
+  const allDocChanges: ExecutionResult["docChanges"] = [];
+  const iterations: ExecutionIteration[] = [];
+  const maxIterations = Math.max(1, Math.min(5, run.routingConfig.stages.execute.maxAttempts || 1));
   const scanOptions: ScanOptions = { runDocumentationDrift: scope.includeDrift };
+  const relativeEvidencePath = `openspec/changes/${run.openspec.changeId}/verification.json`;
+
+  let lastReport = scanFiles(files, scanOptions);
+  let lastPublicScan = publicReport(lastReport);
+  let lastDriftAfter: DocumentationDriftReport | null = scope.includeDrift ? lastReport.documentationDrift : null;
+  let lastApplyAfter = applyBefore;
+  let lastVerification: FixVerification | null = null;
+  let passed = false;
+  let stopReason = "max_iterations";
+  let previousRemaining = Number.POSITIVE_INFINITY;
+  let previousDrift = Number.POSITIVE_INFINITY;
 
   runStore.updateRun(runId, (record) => { record.status = "executing"; });
-  runStore.appendEvent(runId, "stage.started", { message: scope.autoApply ? "Execute started. Applying the approved deterministic changes." : "Execute started in propose-only mode. No files will be changed." }, "active", "execute");
+  runStore.appendEvent(runId, "stage.started", {
+    message: scope.autoApply
+      ? `Execute started. The OpenSpec workflow will iterate up to ${maxIterations} time${maxIterations === 1 ? "" : "s"} until the in-scope checks pass.`
+      : "Execute started in propose-only mode. No files will be changed.",
+  }, "active", "execute");
 
-  if (scope.autoApply) {
-    const fixResult = applySafeFixes(files, scanOptions, { findingIds: scope.findingIds });
-    if (fixResult.applied.length) {
-      files = fixResult.files;
-      applied.push(...fixResult.applied);
-    }
-    if (scope.includeDrift) {
-      const driftBefore = checkDocumentationDrift(files, run.report.architecture.routes);
-      const docResult = applyDocumentationFixes(files, driftBefore);
-      if (docResult.applied.length) {
-        files = docResult.files;
-        docChanges = docResult.applied;
+  for (let iteration = 1; iteration <= maxIterations; iteration += 1) {
+    const startedAt = new Date().toISOString();
+    runStore.appendEvent(runId, "iteration.started", {
+      iteration,
+      maxIterations,
+      message: `Iteration ${iteration} of ${maxIterations}: applying the next OpenSpec repair pass.`,
+    }, "active", "execute");
+
+    let iterationApplied: AppliedFix[] = [];
+    let iterationDocChanges: ExecutionResult["docChanges"] = [];
+    if (scope.autoApply) {
+      const fixResult = applySafeFixes(files, scanOptions, { findingIds: scope.findingIds });
+      if (fixResult.applied.length) {
+        files = fixResult.files;
+        iterationApplied = fixResult.applied;
+        allApplied.push(...fixResult.applied);
+      }
+      if (scope.includeDrift) {
+        const driftBefore = checkDocumentationDrift(files, run.report.architecture.routes);
+        const docResult = applyDocumentationFixes(files, driftBefore);
+        if (docResult.applied.length) {
+          files = docResult.files;
+          iterationDocChanges = docResult.applied;
+          allDocChanges.push(...docResult.applied);
+        }
       }
     }
+
+    writeBundleFiles(workspace, files);
+    const report = scanFiles(files, scanOptions);
+    const publicScan = publicReport(report);
+    const remainingAutofix = report.findings.filter((finding) => finding.autofix && scope.findingIds.includes(finding.id));
+    const manualRemaining = report.findings.filter((finding) => scope.findingIds.includes(finding.id) && !finding.autofix);
+    const driftAfter = scope.includeDrift ? report.documentationDrift : null;
+    const remainingFixableDrift = driftAfter?.findings.filter((finding) => DOC_FIXABLE_KINDS.has(finding.kind)) ?? [];
+    const staticOk = scope.autoApply && remainingAutofix.length === 0;
+    const driftOk = !scope.includeDrift || !scope.autoApply || remainingFixableDrift.length === 0;
+    const openspecOk = run.openspec.validation?.valid === true && applyBefore.state !== "blocked";
+    const basePassed = staticOk && driftOk && openspecOk;
+    markOpenSpecTasks(workspace, run.openspec.changeId, basePassed);
+    const applyAfter = getOpenSpecApplyInstructions(runId, run.openspec.changeId);
+    const tasksComplete = !applyAfter.taskTrackingConfigured || applyAfter.progress.remaining === 0;
+    const iterationPassed = basePassed && tasksComplete && applyAfter.state !== "blocked";
+    const checkedAt = new Date().toISOString();
+    const staticDetail = scope.autoApply
+      ? `Iteration ${iteration}/${maxIterations}: applied ${iterationApplied.length} safe fix${iterationApplied.length === 1 ? "" : "es"}. ${report.counts.blockers} blocker${report.counts.blockers === 1 ? "" : "s"} and ${report.counts.warnings} warning${report.counts.warnings === 1 ? "" : "s"} remain in the static scan.${manualRemaining.length ? ` Manual findings still need review: ${manualRemaining.map((finding) => finding.ruleId).join(", ")}.` : ""}`
+      : "No files were changed because the brainstorm selected propose-only execution.";
+    const checks: FixVerification["checks"] = [
+      { id: "static", title: "Supported source and configuration checks", status: staticOk ? "passed" : "failed", detail: staticDetail },
+      {
+        id: "openspec",
+        title: "OpenSpec validation and lifecycle hook",
+        status: iterationPassed ? "passed" : "failed",
+        detail: `OpenSpec ${run.openspec.version} ${run.openspec.validation?.valid ? "validated" : "did not validate"} change ${run.openspec.changeId}; iteration ${iteration}/${maxIterations}; apply state ${applyAfter.state}; ${applyAfter.progress.complete}/${applyAfter.progress.total} tracked tasks complete; hook ${verificationHook.id} (${verificationHook.mode}) loaded from change.apply.completed.`,
+      },
+    ];
+    if (scope.includeDrift) {
+      checks.push({
+        id: "drift",
+        title: "Documentation drift check",
+        status: driftOk ? "passed" : "failed",
+        detail: scope.autoApply
+          ? `Iteration ${iteration}/${maxIterations}: ${driftAfter?.driftCount ?? 0} drift item${driftAfter?.driftCount === 1 ? "" : "s"} remain after execution; ${iterationDocChanges.length} documentation update${iterationDocChanges.length === 1 ? "" : "s"} applied.`
+          : `${driftAfter?.driftCount ?? 0} drift item${driftAfter?.driftCount === 1 ? "" : "s"} reported; no files changed in propose-only mode.`,
+      });
+    }
+    checks.push(
+      { id: "build", title: "Production build", status: "not_run", detail: "This workflow does not install dependencies or build the bundle." },
+      { id: "tests", title: "Acceptance and regression tests", status: "not_run", detail: "Issue-specific acceptance scenarios and regression tests have not run." },
+      { id: "runtime", title: "Startup and health checks", status: "not_run", detail: "The bundle has not been started or probed by this workflow." },
+      { id: "browser", title: "Browser walkthrough", status: "not_run", detail: "No browser has exercised the repaired user journey or checked its network responses." },
+    );
+    const verification: FixVerification = {
+      bundleId: bundleId(files),
+      checkedAt,
+      scope: "static_only",
+      status: iterationPassed ? "passed" : "blocked",
+      canClaimFixed: iterationPassed,
+      canArchive: iterationPassed,
+      checks,
+      fixes: allApplied.map((fix) => ({
+        findingId: fix.findingId,
+        title: fix.title,
+        file: fix.file,
+        status: report.findings.some((finding) => finding.id === fix.findingId) ? "still_detected" : "resolved_static",
+      })),
+    };
+    const iterationMessage = iterationPassed
+      ? `Iteration ${iteration} passed static and OpenSpec verification.`
+      : `Iteration ${iteration} did not pass: ${remainingAutofix.length} automatic finding${remainingAutofix.length === 1 ? "" : "s"} and ${remainingFixableDrift.length} fixable drift item${remainingFixableDrift.length === 1 ? "" : "s"} remain.`;
+    const iterationRecord: ExecutionIteration = {
+      iteration,
+      startedAt,
+      completedAt: checkedAt,
+      status: iterationPassed ? "passed" : "failed",
+      applied: iterationApplied,
+      docChanges: iterationDocChanges,
+      remainingFindings: toRunFindings(report.findings),
+      remainingAutofix: remainingAutofix.length,
+      remainingManual: manualRemaining.length,
+      remainingFixableDrift: remainingFixableDrift.length,
+      driftCount: driftAfter?.driftCount ?? null,
+      openspecValid: openspecOk,
+      applyState: applyAfter.state,
+      bundleId: verification.bundleId,
+      evidencePath: relativeEvidencePath,
+      message: iterationMessage,
+    };
+    iterations.push(iterationRecord);
+    const evidence: OpenSpecVerificationEvidence = {
+      schemaVersion: 1,
+      runner: "spec-screen-openspec-runner",
+      framework: "Fission-AI/OpenSpec",
+      openspecVersion: run.openspec.version,
+      changeId: run.openspec.changeId,
+      status: iterationPassed ? "passed" : "failed",
+      checkedAt,
+      bundleId: verification.bundleId,
+      iteration,
+      maxIterations,
+      iterations: iterations.map((item) => ({
+        iteration: item.iteration,
+        status: item.status,
+        applied: item.applied.length,
+        docChanges: item.docChanges.length,
+        remainingFindings: item.remainingFindings.length,
+        remainingAutofix: item.remainingAutofix,
+        remainingFixableDrift: item.remainingFixableDrift,
+        driftCount: item.driftCount,
+        openspecValid: item.openspecValid,
+        applyState: item.applyState,
+        bundleId: item.bundleId,
+        checkedAt: item.completedAt,
+        message: item.message,
+      })),
+      openspecValid: openspecOk,
+      applyState: applyAfter.state,
+      lifecycleHooks: [...(lifecycle?.before ?? []), ...(lifecycle?.completed ?? [])].map((action) => action.id),
+      checks: checks.map((check) => ({ id: check.id, status: check.status, detail: check.detail })),
+    };
+    writeVerificationEvidence(workspace, run.openspec.changeId, evidence);
+    runStore.appendEvent(runId, "verification.evidence.recorded", {
+      changeId: run.openspec.changeId,
+      path: relativeEvidencePath,
+      status: evidence.status,
+      bundleId: evidence.bundleId,
+      openspecValid: evidence.openspecValid,
+      applyState: evidence.applyState,
+      lifecycleHooks: evidence.lifecycleHooks,
+      iteration,
+      maxIterations,
+    }, iterationPassed ? "completed" : "failed", "execute");
+    const diffSoFar = buildDiff(originalFiles, files);
+    const executionSoFar: ExecutionResult = {
+      executedAt: checkedAt,
+      applied: allApplied,
+      docChanges: allDocChanges,
+      diff: diffSoFar,
+      report: publicScan,
+      files,
+      verification,
+      remainingFindings: toRunFindings(report.findings),
+      drift: driftAfter,
+      openspecValidation: run.openspec.validation,
+      verificationEvidencePath: relativeEvidencePath,
+      iterations,
+      maxIterations,
+      stopReason: iterationPassed ? "passed" : "running",
+    };
+    runStore.updateRun(runId, (record) => {
+      record.files = files;
+      record.report = publicScan;
+      record.execution = executionSoFar;
+      record.drift = driftAfter ?? record.drift;
+      if (record.openspec) {
+        record.openspec = {
+          ...record.openspec,
+          artifacts: readArtifactStatus(workspace, record.openspec.changeId),
+          lifecycle,
+          applyState: applyAfter.state,
+          evidencePath: relativeEvidencePath,
+          evidence: {
+            status: iterationPassed ? "passed" : "failed",
+            bundleId: verification.bundleId,
+            checkedAt,
+            iterations: iterations.length,
+            stopReason: iterationPassed ? "passed" : null,
+          },
+        };
+      }
+    });
+    runStore.appendEvent(runId, "iteration.completed", {
+      iteration,
+      maxIterations,
+      status: iterationRecord.status,
+      applied: iterationApplied.length,
+      docChanges: iterationDocChanges.length,
+      remainingFindings: report.findings.length,
+      remainingAutofix: remainingAutofix.length,
+      remainingManual: manualRemaining.length,
+      driftCount: driftAfter?.driftCount ?? null,
+      openspecValid: openspecOk,
+      applyState: applyAfter.state,
+      bundleId: verification.bundleId,
+      message: iterationMessage,
+    }, iterationPassed ? "completed" : "failed", "execute");
+
+    lastReport = report;
+    lastPublicScan = publicScan;
+    lastDriftAfter = driftAfter;
+    lastApplyAfter = applyAfter;
+    lastVerification = verification;
+
+    const madeProgress = iterationApplied.length > 0
+      || iterationDocChanges.length > 0
+      || remainingAutofix.length < previousRemaining
+      || (driftAfter?.driftCount ?? 0) < previousDrift;
+    previousRemaining = remainingAutofix.length;
+    previousDrift = driftAfter?.driftCount ?? 0;
+    const decision = decideNextIteration({
+      iteration,
+      maxIterations,
+      passed: iterationPassed,
+      autoApply: scope.autoApply,
+      remainingAutofix: remainingAutofix.length,
+      remainingFixableDrift: remainingFixableDrift.length,
+      manualRemaining: manualRemaining.length,
+      openspecOk,
+      madeProgress,
+    });
+    stopReason = decision.stopReason;
+    if (iterationPassed) passed = true;
+    if (!decision.continue) break;
   }
 
-  writeBundleFiles(workspace, files);
-  const report = scanFiles(files, scanOptions);
-  const publicScan = publicReport(report);
-  const remainingAutofix = report.findings.filter((finding) => finding.autofix && scope.findingIds.includes(finding.id));
-  const manualRemaining = report.findings.filter((finding) => scope.findingIds.includes(finding.id) && !finding.autofix);
-  const driftAfter = scope.includeDrift ? report.documentationDrift : null;
-  const remainingFixableDrift = driftAfter?.findings.filter((finding) => DOC_FIXABLE_KINDS.has(finding.kind)) ?? [];
-  const staticOk = scope.autoApply && remainingAutofix.length === 0;
-  const driftOk = !scope.includeDrift || !scope.autoApply || remainingFixableDrift.length === 0;
-  const openspecOk = run.openspec.validation?.valid === true && applyBefore.state !== "blocked";
-  const basePassed = staticOk && driftOk && openspecOk;
-  markOpenSpecTasks(workspace, run.openspec.changeId, basePassed);
-  const applyAfter = getOpenSpecApplyInstructions(runId, run.openspec.changeId);
-  const tasksComplete = !applyAfter.taskTrackingConfigured || applyAfter.progress.remaining === 0;
-  const passed = basePassed && tasksComplete && applyAfter.state !== "blocked";
-  const checkedAt = new Date().toISOString();
-  const staticDetail = scope.autoApply
-    ? `Applied ${applied.length} safe fix${applied.length === 1 ? "" : "es"}. ${report.counts.blockers} blocker${report.counts.blockers === 1 ? "" : "s"} and ${report.counts.warnings} warning${report.counts.warnings === 1 ? "" : "s"} remain in the static scan.${manualRemaining.length ? ` Manual findings still need review: ${manualRemaining.map((finding) => finding.ruleId).join(", ")}.` : ""}`
-    : "No files were changed because the brainstorm selected propose-only execution.";
-  const checks: FixVerification["checks"] = [
-    { id: "static", title: "Supported source and configuration checks", status: staticOk ? "passed" : "failed", detail: staticDetail },
-    {
-      id: "openspec",
-      title: "OpenSpec validation and lifecycle hook",
-      status: passed ? "passed" : "failed",
-      detail: `OpenSpec ${run.openspec.version} ${run.openspec.validation?.valid ? "validated" : "did not validate"} change ${run.openspec.changeId}; apply state ${applyAfter.state}; ${applyAfter.progress.complete}/${applyAfter.progress.total} tracked tasks complete; hook ${verificationHook.id} (${verificationHook.mode}) loaded from change.apply.completed.`,
-    },
-  ];
-  if (scope.includeDrift) {
-    checks.push({
-      id: "drift",
-      title: "Documentation drift check",
-      status: driftOk ? "passed" : "failed",
-      detail: scope.autoApply
-        ? `${driftAfter?.driftCount ?? 0} drift item${driftAfter?.driftCount === 1 ? "" : "s"} remain after execution; ${docChanges.length} documentation update${docChanges.length === 1 ? "" : "s"} applied.`
-        : `${driftAfter?.driftCount ?? 0} drift item${driftAfter?.driftCount === 1 ? "" : "s"} reported; no files changed in propose-only mode.`,
-    });
-  }
-  checks.push(
-    { id: "build", title: "Production build", status: "not_run", detail: "This workflow does not install dependencies or build the bundle." },
-    { id: "tests", title: "Acceptance and regression tests", status: "not_run", detail: "Issue-specific acceptance scenarios and regression tests have not run." },
-    { id: "runtime", title: "Startup and health checks", status: "not_run", detail: "The bundle has not been started or probed by this workflow." },
-    { id: "browser", title: "Browser walkthrough", status: "not_run", detail: "No browser has exercised the repaired user journey or checked its network responses." },
-  );
-  const verification: FixVerification = {
-    bundleId: bundleId(files),
-    checkedAt,
-    scope: "static_only",
-    status: passed ? "passed" : "blocked",
-    canClaimFixed: passed,
-    canArchive: passed,
-    checks,
-    fixes: applied.map((fix) => ({
-      findingId: fix.findingId,
-      title: fix.title,
-      file: fix.file,
-      status: report.findings.some((finding) => finding.id === fix.findingId) ? "still_detected" : "resolved_static",
-    })),
-  };
-  const evidence: OpenSpecVerificationEvidence = {
-    schemaVersion: 1,
-    runner: "spec-screen-openspec-runner",
-    framework: "Fission-AI/OpenSpec",
-    openspecVersion: run.openspec.version,
-    changeId: run.openspec.changeId,
-    status: passed ? "passed" : "failed",
-    checkedAt,
-    bundleId: verification.bundleId,
-    openspecValid: openspecOk,
-    applyState: applyAfter.state,
-    lifecycleHooks: [...(lifecycle?.before ?? []), ...(lifecycle?.completed ?? [])].map((action) => action.id),
-    checks: checks.map((check) => ({ id: check.id, status: check.status, detail: check.detail })),
-  };
-  writeVerificationEvidence(workspace, run.openspec.changeId, evidence);
-  const relativeEvidencePath = `openspec/changes/${run.openspec.changeId}/verification.json`;
-  const diff = buildDiff(originalFiles, files);
+  if (!lastVerification) throw httpError("Execute did not produce a verification receipt.", 500, "EXECUTION_FAILED");
+  const finalDiff = buildDiff(originalFiles, files);
   const execution: ExecutionResult = {
-    executedAt: checkedAt,
-    applied,
-    docChanges,
-    diff,
-    report: publicScan,
+    executedAt: lastVerification.checkedAt,
+    applied: allApplied,
+    docChanges: allDocChanges,
+    diff: finalDiff,
+    report: lastPublicScan,
     files,
-    verification,
-    remainingFindings: toRunFindings(report.findings),
-    drift: driftAfter,
+    verification: lastVerification,
+    remainingFindings: toRunFindings(lastReport.findings),
+    drift: lastDriftAfter,
     openspecValidation: run.openspec.validation,
     verificationEvidencePath: relativeEvidencePath,
+    iterations,
+    maxIterations,
+    stopReason,
   };
-
   runStore.updateRun(runId, (record) => {
     record.files = files;
-    record.report = publicScan;
+    record.report = lastPublicScan;
     record.execution = execution;
-    record.drift = driftAfter ?? record.drift;
+    record.drift = lastDriftAfter ?? record.drift;
     record.status = passed ? "executed" : "failed";
     if (record.openspec) {
       record.openspec = {
         ...record.openspec,
         artifacts: readArtifactStatus(workspace, record.openspec.changeId),
         lifecycle,
-        applyState: applyAfter.state,
+        applyState: lastApplyAfter.state,
         evidencePath: relativeEvidencePath,
         evidence: {
           status: passed ? "passed" : "failed",
-          bundleId: verification.bundleId,
-          checkedAt,
+          bundleId: lastVerification.bundleId,
+          checkedAt: lastVerification.checkedAt,
+          iterations: iterations.length,
+          stopReason,
         },
       };
     }
   });
-  runStore.appendEvent(runId, "verification.evidence.recorded", {
-    changeId: run.openspec.changeId,
-    path: relativeEvidencePath,
-    status: evidence.status,
-    bundleId: evidence.bundleId,
-    openspecValid: evidence.openspecValid,
-    applyState: evidence.applyState,
-    lifecycleHooks: evidence.lifecycleHooks,
-  }, passed ? "completed" : "failed", "execute");
   if (passed) {
     runStore.appendEvent(runId, "verification.passed", {
-      message: `${staticDetail} OpenSpec validation passed; verification.json recorded with bundle ${verification.bundleId.slice(0, 12)}.`,
-      checks: checks.filter((check) => check.status === "passed").map((check) => check.id),
+      message: `Execute passed after ${iterations.length} OpenSpec iteration${iterations.length === 1 ? "" : "s"}; verification.json recorded with bundle ${lastVerification.bundleId.slice(0, 12)}.`,
+      checks: lastVerification.checks.filter((check) => check.status === "passed").map((check) => check.id),
+      iterations: iterations.length,
     }, "completed", "execute");
-    runStore.appendEvent(runId, "stage.completed", { message: "Execute finished. Static and OpenSpec verification passed and Archive is available." }, "completed", "execute");
+    runStore.appendEvent(runId, "stage.completed", { message: `Execute finished after ${iterations.length} iteration${iterations.length === 1 ? "" : "s"}. Static and OpenSpec verification passed and Archive is available.` }, "completed", "execute");
   } else {
     runStore.appendEvent(runId, "verification.failed", {
-      message: `${staticDetail} OpenSpec apply state is ${applyAfter.state}; verification evidence is ${evidence.status}.`,
-      checks: checks.filter((check) => check.status === "failed").map((check) => check.id),
+      message: `Execute stopped after ${iterations.length} iteration${iterations.length === 1 ? "" : "s"} (${stopReason.replace(/_/g, " ")}). OpenSpec apply state is ${lastApplyAfter.state}; verification evidence is failed.`,
+      checks: lastVerification.checks.filter((check) => check.status === "failed").map((check) => check.id),
+      iterations: iterations.length,
+      stopReason,
     }, "failed", "execute");
-    runStore.appendEvent(runId, "stage.failed", { message: "Execute did not pass its static, OpenSpec, or task-completion checks. Archive stays locked." }, "failed", "execute");
+    runStore.appendEvent(runId, "stage.failed", { message: `Execute did not pass after ${iterations.length} iteration${iterations.length === 1 ? "" : "s"}. Archive stays locked.` }, "failed", "execute");
   }
   return runStore.getRun(runId)!;
 }
