@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "runner": "spec-screen-openspec-drift",
   "changeId": "add-openspec-integration",
-  "checkedAt": "2026-12-21T00:22:08.753Z",
+  "checkedAt": "2026-12-21T00:24:46.726Z",
   "status": "passed",
   "driftCount": 0,
   "findings": [],
