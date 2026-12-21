@@ -1,4 +1,5 @@
 import type { ScanReport } from "./engine/types.js";
+import { getConfiguredApiKey } from "./nexus.js";
 
 import { ALLOWED_MODELS, MODEL_LIST, isAllowedModel, type AllowedModelId } from "./models.js";
 
@@ -24,7 +25,7 @@ function extractJson(text: string): unknown {
 
 export async function generateBrief(model: unknown, report: ScanReport): Promise<AdvisorBrief> {
   if (!isAllowedModel(model)) throw Object.assign(new Error("Choose an approved model."), { status: 400, code: "MODEL_NOT_ALLOWED" });
-  const apiKey = process.env.FIREWORKS_API_KEY?.trim();
+  const apiKey = getConfiguredApiKey()?.apiKey;
   if (!apiKey) throw Object.assign(new Error("The AI advisor is not configured on this server. Deterministic checks remain fully available."), { status: 503, code: "AI_NOT_CONFIGURED" });
 
   const evidence = report.findings.map((finding) => ({
@@ -48,7 +49,8 @@ export async function generateBrief(model: unknown, report: ScanReport): Promise
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model, temperature: 0.2, max_tokens: model === "kimi-latest" ? 2400 : 1400,
+      model, temperature: 0.2, max_tokens: model === "kimi-latest" ? 2400 : 1500,
+      ...(model === "deepseek-v4p1-flash-1214" ? { reasoning_effort: "none" } : {}),
       response_format: { type: "json_object" },
       messages: [ { role: "system", content: system }, { role: "user", content: JSON.stringify(input) } ],
     }),

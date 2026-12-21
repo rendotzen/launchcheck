@@ -32,6 +32,7 @@ import type { RunnerEvent } from "./runner/events.js";
 import { answerBrainstorm, archiveRun, createProposal, decideProposal, executeProposal, runAgentExecute, runAgentExplore, runDriftCheck, startWorkflow } from "./runner/workflow.js";
 import { getLocalAgentStatus } from "./runner/agent.js";
 import { DEMO_DESCRIPTION, DEMO_FILES, DEMO_NAME } from "./engine/demo.js";
+import { enhanceScanWithAi } from "./engine/aiScanner.js";
 import { applySafeFixes, applySelectedFixes } from "./engine/fixer.js";
 import { publicReport, scanFiles } from "./engine/scanner.js";
 import type { FileMap, ScanOptions } from "./engine/types.js";
@@ -106,10 +107,12 @@ function canImportLocal(req: Request): boolean {
   return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
 }
 
-function importedProjectPayload(imported: { name: string; description: string; files: FileMap; fingerprint?: string }, options: ScanOptions) {
+async function importedProjectPayload(imported: { name: string; description: string; files: FileMap; fingerprint?: string }, options: ScanOptions, useAi = true) {
+  const baseline = publicReport(scanFiles(imported.files, options));
+  const report = useAi ? await enhanceScanWithAi(imported.files, baseline, options) : baseline;
   return {
     ...imported,
-    report: publicReport(scanFiles(imported.files, options)),
+    report,
   };
 }
 
@@ -198,7 +201,7 @@ app.post("/api/projects/folder", async (req, res, next) => {
     }
     const directory = typeof req.body?.path === "string" ? req.body.path : "";
     const imported = await importLocalProject(directory);
-    res.json(importedProjectPayload(imported, scanOptions(req.body)));
+    res.json(await importedProjectPayload(imported, scanOptions(req.body), req.body?.useAi !== false));
   } catch (error) { next(error); }
 });
 
@@ -225,7 +228,7 @@ app.post("/api/projects/github", async (req, res, next) => {
       return;
     }
     const imported = await importGitHubProject(url);
-    res.json({ kind: "project", ...importedProjectPayload(imported, scanOptions(req.body)) });
+    res.json({ kind: "project", ...(await importedProjectPayload(imported, scanOptions(req.body), req.body?.useAi !== false)) });
   } catch (error) { next(error); }
 });
 
@@ -428,11 +431,13 @@ app.get("/api/demo", (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post("/api/scan", (req, res, next) => {
+app.post("/api/scan", async (req, res, next) => {
   try {
     const files = validateFiles(req.body?.files);
     const options = scanOptions(req.body);
-    res.json({ report: publicReport(scanFiles(files, options)), files: Object.keys(files).sort() });
+    const baseline = publicReport(scanFiles(files, options));
+    const report = req.body?.useAi === false ? baseline : await enhanceScanWithAi(files, baseline, options);
+    res.json({ report, files: Object.keys(files).sort() });
   } catch (error) { next(error); }
 });
 

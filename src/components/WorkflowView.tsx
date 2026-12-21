@@ -170,6 +170,11 @@ function eventDetail(event: RunnerEvent): string {
   if (event.type === "iteration.completed") return `Iteration ${String(data.iteration ?? "?")} ${String(data.status ?? "finished")} · ${String(data.applied ?? 0)} fixes · ${String(data.remainingAutofix ?? 0)} automatic findings remain · ${String(data.driftCount ?? 0)} drift`;
   if (event.type === "proposal.created") return `${String(data.title ?? "Proposal")} · ${String(data.taskCount ?? 0)} tasks · fingerprint ${String(data.fingerprint ?? "").slice(0, 10)}`;
   if (event.type === "drift.checked") return `${String(data.driftCount ?? 0)} drift item${Number(data.driftCount) === 1 ? "" : "s"} · ${String(data.summary ?? "")}`;
+  if (event.type === "agent.output") return String(data.line ?? "");
+  if (event.type === "agent.status") {
+    const duration = typeof data.durationMs === "number" ? ` · ${(data.durationMs / 1000).toFixed(1)}s` : "";
+    return `${String(data.agent ?? "opencode")} (${String(data.stage ?? "apply")}): ${String(data.summary ?? data.status ?? "")}${duration}`;
+  }
   if (typeof data.message === "string") return data.message;
   if (typeof data.summary === "string") return data.summary;
   return event.stage ? `Stage: ${event.stage}` : "Recorded by the workflow runner.";
@@ -841,17 +846,33 @@ export default function WorkflowView({ project, runs, workflowRunId, focusStage,
 
         {!execution ? (
           <>
-            <p className="workflow-card-intro">Execute applies the approved change inside the isolated OpenSpec workspace and re-scans the result. Run the local <strong>OpenCode</strong> coding agent to execute OpenSpec <code>apply</code> instructions directly, or run the deterministic safe-fix pass. Your files on disk are never modified.</p>
+            <p className="workflow-card-intro">Execute runs inside the isolated OpenSpec workspace and re-scans the result. Use the local <strong>OpenCode</strong> coding agent to inspect files and apply edits in real time, or run the deterministic safe-fix pass. Your files on disk are never modified.</p>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
-              <button type="button" className="btn btn-primary btn-small" onClick={execute} disabled={proposal?.approval.status !== "approved" || busy !== null}>
-                {busy === "execute" ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}
-                {busy === "execute" ? "Executing…" : "Execute approved proposal"}
-              </button>
-              <button type="button" className="btn btn-secondary btn-small" onClick={executeWithAgent} disabled={proposal?.approval.status !== "approved" || busy !== null}>
+              <button type="button" className="btn btn-primary btn-small" onClick={executeWithAgent} disabled={proposal?.approval.status !== "approved" || busy !== null}>
                 {busy === "agent-execute" ? <LoaderCircle className="spin" size={15} /> : <Terminal size={15} />}
                 {busy === "agent-execute" ? "Running OpenCode…" : "Run with OpenCode agent"}
               </button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={execute} disabled={proposal?.approval.status !== "approved" || busy !== null}>
+                {busy === "execute" ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}
+                {busy === "execute" ? "Executing…" : "Execute approved proposal"}
+              </button>
             </div>
+            {(busy === "agent-execute" || run.agent) && (
+              <div className="execution-section" style={{ marginTop: "0.85rem" }}>
+                <div className="workflow-diff-head">
+                  <h3>OpenCode agent log</h3>
+                  <span>{busy === "agent-execute" ? "Running in isolated workspace…" : run.agent?.durationMs ? `${(run.agent.durationMs / 1000).toFixed(1)}s · ${run.agent.model ?? "default"}` : ""}</span>
+                </div>
+                <pre className="diff-code workflow-diff" tabIndex={0}>
+                  {events
+                    .filter((event) => event.type === "agent.output" || event.type === "agent.status")
+                    .map((event) => eventDetail(event))
+                    .filter(Boolean)
+                    .slice(-24)
+                    .join("\n") || run.agent?.output || "Waiting for OpenCode tool calls…"}
+                </pre>
+              </div>
+            )}
             {proposal?.approval.status !== "approved" && <p className="workflow-muted">Approve the proposal to unlock Execute.</p>}
           </>
         ) : (

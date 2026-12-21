@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Check, FileSearch, FolderGit2, FolderUp, GitBranch, Pencil, Settings2, Upload, Workflow, X } from "lucide-react";
+import { Check, FileSearch, FolderGit2, FolderUp, GitBranch, Pencil, Settings2, Trash2, Upload, Workflow, X } from "lucide-react";
 import type { ProjectState } from "../types";
 import RunnerPanel from "./RunnerPanel";
 import OpenSpecPanel from "./OpenSpecPanel";
@@ -9,11 +9,12 @@ interface Props {
   onFolder: () => void;
   onFiles: () => void;
   onRenameProject: (name: string) => void;
+  onRemoveProject?: () => void;
   onOpenWorkflow: () => void;
   onWorkflowStarted: (runId: string) => void;
 }
 
-export default function SettingsView({ project, onFolder, onFiles, onRenameProject, onOpenWorkflow, onWorkflowStarted }: Props) {
+export default function SettingsView({ project, onFolder, onFiles, onRenameProject, onRemoveProject, onOpenWorkflow, onWorkflowStarted }: Props) {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(project.name);
 
@@ -56,6 +57,9 @@ export default function SettingsView({ project, onFolder, onFiles, onRenameProje
           <button className="btn btn-primary btn-small" onClick={onOpenWorkflow}><Workflow size={15} /> Open workflow</button>
           <button className="btn btn-secondary btn-small" onClick={onFolder}><FolderUp size={15} /> Replace from folder</button>
           <button className="btn btn-secondary btn-small" onClick={onFiles}><Upload size={15} /> Replace from files</button>
+          {onRemoveProject && (
+            <button type="button" className="btn btn-secondary btn-small" onClick={onRemoveProject}><Trash2 size={15} /> Remove from sidebar</button>
+          )}
         </div>
       </section>
 

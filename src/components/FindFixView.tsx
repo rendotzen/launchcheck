@@ -16,6 +16,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Terminal,
   TriangleAlert,
   WandSparkles,
   Wrench,
@@ -47,6 +48,7 @@ interface Props {
   diff: string;
   busyAction: string | null;
   onApplyFixes: (scope?: FixSelection) => void;
+  onApplyAiFixes: (scope?: FixSelection) => void;
   onRunScan: () => void;
   onOpenWorkflow: (stage?: WorkflowFocus) => void;
   onResetProject: () => void;
@@ -108,7 +110,7 @@ function shortText(value: string, max = 86): string {
 }
 
 export default function FindFixView(props: Props) {
-  const { projectId, projectName, projectDescription, files, report, runs, applied, diff, busyAction, onApplyFixes, onRunScan, onOpenWorkflow, onResetProject, onDownloadZip, onDownloadPatch, onFolder, onFiles } = props;
+  const { projectId, projectName, projectDescription, files, report, runs, applied, diff, busyAction, onApplyFixes, onApplyAiFixes, onRunScan, onOpenWorkflow, onResetProject, onDownloadZip, onDownloadPatch, onFolder, onFiles } = props;
   const [activeTab, setActiveTab] = useState<Tab>("findings");
   const [expandedId, setExpandedId] = useState<string | null>(report.findings[0]?.id ?? null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -296,15 +298,24 @@ export default function FindFixView(props: Props) {
     });
   }
 
-  function fixSelected() {
-    if (selectedItems.length === 0) return;
+  function selectedScope(): FixSelection {
     const findingIds = new Set<string>();
     const driftIds = new Set<string>();
     for (const item of selectedItems) {
       if (item.source?.findingId) findingIds.add(item.source.findingId);
       if (item.source?.driftId) driftIds.add(item.source.driftId);
     }
-    onApplyFixes({ findingIds: [...findingIds], driftIds: [...driftIds] });
+    return { findingIds: [...findingIds], driftIds: [...driftIds] };
+  }
+
+  function fixSelected() {
+    if (selectedItems.length === 0) return;
+    onApplyFixes(selectedScope());
+  }
+
+  function fixSelectedWithAi() {
+    if (selectedItems.length === 0) return;
+    onApplyAiFixes(selectedScope());
   }
 
   const verdictLabel = blocker ? "Not ready" : almost ? "Warnings remain" : "Static checks passed";
@@ -405,7 +416,11 @@ export default function FindFixView(props: Props) {
             })}
           </div>
           <div className="fix-queue-footer">
-            <button type="button" className="btn btn-primary btn-small" onClick={fixSelected} disabled={selectedItems.length === 0 || busyAction !== null}>
+            <button type="button" className="btn btn-primary btn-small" onClick={fixSelectedWithAi} disabled={selectedItems.length === 0 || busyAction !== null}>
+              {busyAction === "ai-fix" ? <LoaderCircle className="spin" size={15} /> : <Terminal size={15} />}
+              {busyAction === "ai-fix" ? "OpenCode working…" : "Fix selected with OpenCode"}
+            </button>
+            <button type="button" className="btn btn-secondary btn-small" onClick={fixSelected} disabled={selectedItems.length === 0 || busyAction !== null}>
               {busyAction === "fix" ? <LoaderCircle className="spin" size={15} /> : <WandSparkles size={15} />}
               {busyAction === "fix" ? "Applying fixes…" : selectedFixable > 0 ? `Fix selected (${selectedFixable})` : "Fix selected"}
             </button>
@@ -429,8 +444,14 @@ export default function FindFixView(props: Props) {
                 <p>{subline}</p>
               </div>
               <div className="verdict-actions">
+                {(fixable > 0 || report.documentationDrift.driftCount > 0) && (
+                  <button type="button" className="btn btn-primary" onClick={() => onApplyAiFixes()} disabled={busyAction !== null}>
+                    {busyAction === "ai-fix" ? <LoaderCircle className="spin" size={18} /> : <Terminal size={18} />}
+                    {busyAction === "ai-fix" ? "Running OpenCode agent…" : "Fix with OpenCode agent"}
+                  </button>
+                )}
                 {fixable > 0 && (
-                  <button type="button" className="btn btn-primary" onClick={() => onApplyFixes()} disabled={busyAction !== null}>
+                  <button type="button" className="btn btn-secondary" onClick={() => onApplyFixes()} disabled={busyAction !== null}>
                     {busyAction === "fix" ? <LoaderCircle className="spin" size={18} /> : <WandSparkles size={18} />}
                     {busyAction === "fix" ? "Applying fixes…" : `Apply ${fixable} safe fix${fixable === 1 ? "" : "es"}`}
                   </button>
@@ -450,6 +471,12 @@ export default function FindFixView(props: Props) {
               <div className="stat stat-passed"><CheckCircle2 size={16} /><strong>{report.counts.passed}</strong><span>passed</span></div>
               <div className="verdict-stamp"><ShieldCheck size={16} /> Rules decide. AI explains.</div>
             </div>
+            {busyAction === "ai-fix" && (
+              <div className="applied-banner is-partial" role="status">
+                <div className="applied-icon"><LoaderCircle className="spin" size={18} /></div>
+                <div><strong>OpenCode coding agent is working in an isolated OpenSpec workspace…</strong><span>Reading source files, inspecting findings, editing code, and re-scanning. This takes a real agent turn.</span></div>
+              </div>
+            )}
             {applied.length > 0 && (
               <div className="applied-banner is-partial">
                 <div className="applied-icon"><WandSparkles size={18} /></div>

@@ -9,3 +9,6 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
+demo-apps/*/node_modules/
+demo-apps/*/dist/
+demo-apps/*/server/data/

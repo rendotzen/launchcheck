@@ -47,23 +47,21 @@ Workflow steps:
 5. Show **100/100**, 5 safe fixes, documentation updated, zero findings, zero drift
 6. **Run drift check → Archive change**
 
-## App 2 — Notes
+## App 2 — Notes Studio
 
-Import `demo-apps/notes`.
+Import `demo-apps/notes` (a working persistent Notes app with search, tags, pinning, CRUD routes, and `dist/` built).
 
-Expected: **27/100**, 4 blockers, 1 warning, **5 Proposals**, **1 Brainstorm/explore card**, and **1 drift item**.
+Expected: **53/100**, 2 blockers, 1 warning, **3 Proposals**, **4 Brainstorm cards**, and **4 drift items**.
 
-Real bugs:
+Real pre-deploy & doc-drift items:
 
-1. No production `start` script.
-2. Hard-coded port 3200 and loopback binding.
-3. Server serves `public`, but Vite builds to `dist`.
-4. Production env points the browser at `http://localhost:3200`.
-5. `APP_NAME` is missing from `.env.example`.
+1. No `start` script in `package.json` (`node server/index.js`).
+2. `server/index.js` binds to `127.0.0.1` instead of `0.0.0.0` for container/Render deployment.
+3. `APP_NAME` is missing from `.env.example`.
 
-The drift item is the undocumented `GET /healthz` route.
+The drift items are the undocumented routes: `GET /healthz`, `PUT /api/notes/:id`, `PATCH /api/notes/:id/pin`, and `DELETE /api/notes/:id`.
 
-Run the same Workflow steps. It produces the second real OpenSpec proposal, fixes all five findings, updates the README, reaches **100/100**, zero drift, and archives its own change.
+Run **Fix with OpenCode agent** in Find and Fix or **Run with OpenCode agent** inside Workflow Execute to watch the real OpenCode coding agent inspect and patch the isolated workspace, reach **100/100**, zero drift, and archive its own change.
 
 ## Optional runtime check
 

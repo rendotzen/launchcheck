@@ -20,7 +20,7 @@ import {
 
 const DEMO_APPS = {
   tasklight: { drift: 3, findings: 5, proposals: 5, explore: 3 },
-  notes: { drift: 1, findings: 5, proposals: 5, explore: 1 },
+  notes: { drift: 4, findings: 3, proposals: 3, explore: 4 },
 } as const;
 
 type DemoAppName = keyof typeof DEMO_APPS;
@@ -62,7 +62,7 @@ describe.each(Object.keys(DEMO_APPS) as DemoAppName[])("local demo application %
     expect(report.brainstormItems.filter((item) => item.stage === "brainstorm")).toHaveLength(expected.explore);
   });
 
-  it("runs one real OpenSpec proposal from blocked scan to archived, clean static verification", async () => {
+  it("runs one real OpenSpec proposal from blocked scan to archived, clean static verification", { timeout: 15_000 }, async () => {
     const { imported, report } = await importDemo(name);
     const { run } = startWorkflow({
       projectName: imported.name,

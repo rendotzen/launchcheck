@@ -488,6 +488,11 @@ export default function App() {
         const raw = window.localStorage.getItem(STORED_PROJECTS_KEY);
         const parsed = raw ? JSON.parse(raw) as unknown : [];
         if (Array.isArray(parsed)) stored = parsed.filter((item): item is StoredProjectSource => Boolean(item) && typeof item === "object" && typeof (item as StoredProjectSource).kind === "string");
+        if (!window.localStorage.getItem("launchcheck:notes-reset-v1")) {
+          stored = stored.filter((item) => !(item.kind === "folder" && typeof item.detail === "string" && /\/demo-apps\/notes\/?$/.test(item.detail)));
+          window.localStorage.setItem("launchcheck:notes-reset-v1", "1");
+          window.localStorage.setItem(STORED_PROJECTS_KEY, JSON.stringify(stored));
+        }
       } catch { /* storage is optional */ }
       if (stored.length > 0) {
         for (const source of stored) {
@@ -678,6 +683,65 @@ export default function App() {
     finally { setBusyAction(null); }
   }
 
+  async function handleApplyAiFixes(scope?: FixSelection) {
+    if (!selectedProject) return;
+    const id = selectedProject.id;
+    const revision = revisions.current[id] ?? 0;
+    const flags = flagsFor(selectedProject);
+    setBusyAction("ai-fix");
+    try {
+      const result = await api.aiFixAll(selectedProject.files, {
+        ...flags,
+        projectId: selectedProject.id,
+        projectName: selectedProject.name,
+        ...(scope?.findingIds?.length ? { findingIds: scope.findingIds } : {}),
+        ...(scope?.driftIds?.length ? { driftIds: scope.driftIds } : {}),
+      });
+      if ((revisions.current[id] ?? 0) !== revision) return;
+      const applied = result.run.execution?.applied ?? [];
+      const verification = result.verification ?? result.run.execution?.verification ?? null;
+      const fixedIds = new Set(scope?.findingIds ?? []);
+      updateProject(id, (project) => {
+        // When fixing one selected bug at a time, preserve remaining unselected AI_SCAN findings.
+        const remainingAi = fixedIds.size > 0
+          ? project.report.findings.filter((f) => f.ruleId === "AI_SCAN" && !fixedIds.has(f.id))
+          : [];
+        const existingKeys = new Set(result.report.findings.map((f) => f.id));
+        const mergedFindings = [...result.report.findings, ...remainingAi.filter((f) => !existingKeys.has(f.id))];
+        const blockers = mergedFindings.filter((f) => f.severity === "blocker").length;
+        const warnings = mergedFindings.filter((f) => f.severity === "warning").length;
+        const passed = result.report.counts.passed;
+        const total = passed + blockers + warnings;
+        const score = total === 0 ? 0 : Math.round((100 * (passed + warnings * 0.25)) / Math.max(passed + warnings + blockers * 2, 1));
+        const mergedReport: ScanReport = remainingAi.length > 0
+          ? {
+              ...result.report,
+              ready: blockers === 0,
+              verdict: blockers > 0 ? "blocked" : warnings > 0 ? "almost" : "ready",
+              score,
+              counts: { blockers, warnings, passed },
+              findings: mergedFindings,
+            }
+          : result.report;
+        return {
+          ...project,
+          files: result.files,
+          report: mergedReport,
+          applied,
+          verification,
+          diff: result.diff,
+          workflowRunId: result.run.id,
+          documentationDriftEnabled: mergedReport.documentationDrift.status !== "not_run",
+        };
+      });
+      const durationSec = result.run.agent?.durationMs ? `${(result.run.agent.durationMs / 1000).toFixed(1)}s` : "done";
+      setToast(applied.length
+        ? `OpenCode agent edited ${applied.length} file${applied.length === 1 ? "" : "s"} in ${durationSec}. Review the patch and verification receipt.`
+        : result.run.agent?.summary || "OpenCode finished without file edits.");
+    } catch (error) { setToast((error as Error).message); }
+    finally { setBusyAction(null); }
+  }
+
   async function handleRunScan(options: { brainstorm?: boolean } = {}) {
     if (!selectedProject) return;
     const id = selectedProject.id;
@@ -835,6 +899,19 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function handleRemoveProject() {
+    if (!selectedProject || selectedProject.source.kind === "demo") return;
+    const removedName = selectedProject.name;
+    const removedId = selectedProject.id;
+    const nextProjects = projects.filter((project) => project.id !== removedId);
+    setProjects(nextProjects);
+    const fallback = nextProjects.find((project) => project.source.kind === "demo") ?? nextProjects[0] ?? null;
+    setSelectedId(fallback?.id ?? null);
+    lastSelectedId.current = fallback?.id ?? null;
+    setActiveView("overview");
+    setToast(`Removed ${removedName} from the sidebar.`);
+  }
+
   function handleTryApp() {
     const target = projects.find((project) => project.id === lastSelectedId.current)
       ?? projects.find((project) => project.source.kind === "demo")
@@ -974,6 +1051,7 @@ export default function App() {
                   diff={selectedProject.diff}
                   busyAction={busyAction}
                   onApplyFixes={(scope) => { void handleApplyFixes(scope); }}
+                  onApplyAiFixes={(scope) => { void handleApplyAiFixes(scope); }}
                   onRunScan={() => { void handleRunScan({ brainstorm: true }); }}
                   onOpenWorkflow={(stage) => { if (stage) openWorkflowStage(stage); else { setWorkflowFocus(null); setActiveView("workflow"); } }}
                   onResetProject={handleResetProject}
@@ -998,6 +1076,7 @@ export default function App() {
                   onFolder={openUploadFolder}
                   onFiles={openUploadFiles}
                   onRenameProject={handleRenameProject}
+                  onRemoveProject={selectedProject.source.kind !== "demo" ? handleRemoveProject : undefined}
                   onOpenWorkflow={() => setActiveView("workflow")}
                   onWorkflowStarted={(runId) => { handleWorkflowRunChange(selectedProject.id, runId); setActiveView("workflow"); setToast("Brainstorm run started. Answer the interview questions in the Workflow view."); }}
                 />

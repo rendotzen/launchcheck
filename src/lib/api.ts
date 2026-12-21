@@ -2,6 +2,7 @@ import type {
   AdvisorBrief,
   FixResponse,
   FixSelection,
+  FixVerification,
   GitHubProfileResponse,
   LocalAgentStatus,
   ModelInfo,
@@ -46,8 +47,8 @@ export const api = {
   health: () => request<{ status: string; aiConfigured: boolean; allowedModels: ModelInfo[]; runnerConnected: boolean; localProjectImport: boolean }>("/api/health"),
   demo: (flags: ScanFlags = {}) => request<ProjectBundleResponse>(`/api/demo${query(flags)}`),
   scan: (files: Record<string,string>, flags: ScanFlags = {}) => request<{ report: ScanReport; files: string[] }>("/api/scan", json({ files, ...flags })),
-  aiFixAll: (files: Record<string,string>, options: ScanFlags & { projectId?: string; projectName?: string; model?: string } = {}) =>
-    request<RunResponse & { files: Record<string, string>; report: ScanReport; diff: string }>("/api/fix/ai", json({ files, ...options })),
+  aiFixAll: (files: Record<string,string>, options: ScanFlags & { projectId?: string; projectName?: string; model?: string; findingIds?: string[]; driftIds?: string[] } = {}) =>
+    request<RunResponse & { files: Record<string, string>; report: ScanReport; diff: string; verification: FixVerification | null }>("/api/fix/ai", json({ files, ...options })),
   fix: (files: Record<string,string>, flags: ScanFlags = {}, scope: FixSelection = {}) => request<FixResponse>("/api/fix", json({ files, ...flags, ...scope })),
   advisor: (files: Record<string,string>, model: string) => request<{ brief: AdvisorBrief }>("/api/advisor", json({ files, model })),
   importFolder: (path: string, flags: ScanFlags = {}) => request<ProjectBundleResponse>("/api/projects/folder", json({ path, ...flags })),
